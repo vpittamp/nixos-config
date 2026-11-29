@@ -87,7 +87,12 @@ lib.mkMerge [
     # The registration stays declarative. The selection is seeded once (or
     # migrated off retired `ryzen-internal`), as a real writable file, and
     # never overwritten once the user selects another gateway.
-    xdg.configFile."openshell/gateways/${gatewayName}/metadata.json".text = gatewayMetadata;
+    # force = true cleanly replaces a pre-existing hand-added `dev/metadata.json`
+    # (from `openshell gateway add`) without touching sibling OIDC token files.
+    xdg.configFile."openshell/gateways/${gatewayName}/metadata.json" = {
+      text = gatewayMetadata;
+      force = true;
+    };
 
     home.activation.openshellSeedActiveGateway = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       active="${openshellConfigRoot}/active_gateway"
