@@ -29,6 +29,9 @@
       # Kimi WebBridge — browser control CLI/MCP bridge for Chrome
       kimi-webbridge = pkgs.callPackage ./kimi-webbridge.nix { };
 
+      # GoogleChromeLabs Example Agentic Chrome Extension for WebMCP
+      webmcp-extension = pkgs.callPackage ./webmcp-extension.nix { };
+
       # Read-only prediction markets MCP server (Kalshi/Polymarket/PredictIt)
       prediction-markets-mcp = pkgs.callPackage ./prediction-markets-mcp.nix { };
 

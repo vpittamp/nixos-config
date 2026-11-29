@@ -1161,6 +1161,8 @@ let
     name = "google-chrome-stable";
   };
 
+  webmcpAgentExtension = pkgs.callPackage ../../packages/webmcp-extension.nix { };
+
   chromeWrapper = mkChromeWrapper {
     name = "google-chrome-i3pm";
     extraArgs = [ "--load-extension=${chromeUrlExtension}" ];
@@ -1309,6 +1311,7 @@ in
       chromeBetaWrapper
       chromePrivateWrapper
       chromeCodexDevtoolsWrapper
+      webmcpAgentExtension
       onePasswordChromeStatus
       chromeUrlList
       chromeUrlRefresh

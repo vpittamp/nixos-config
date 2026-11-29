@@ -26,8 +26,24 @@ rec {
     # Wayland integration under Sway/Wayland
     "WaylandWindowDecorations"
 
-    # Gemini Nano on-device AI
+    # Gemini Nano / Prompt API on-device AI + tool calling.
+    # In Chrome 159+:
+    # - Prompt API is gated by AIPromptAPI (formerly PromptAPIForGeminiNano)
+    # - #prompt-api-tool-use requires OnDeviceModelConversationBackend +
+    #   AIApiFoundationalModel:model_version/v4 (selecting Gemma 4 via the
+    #   default-enabled OptimizationGuideManifestBroker).
+    # - On Beta channel, ShouldEnableOnDeviceAiByDefault() defaults the
+    #   chrome://settings/ai on-device toggle to false unless
+    #   OnDeviceAiDefaultEnabled is enabled.
+    # - OnDeviceModelPerformanceParams adds performance class 2 (kVeryLow, e.g.
+    #   Surface Intel UHD 620) to GPU-capable low-tier devices while keeping
+    #   classes 5,6 (kHigh/kVeryHigh) on the high-tier GPU path.
     "OptimizationGuideModelDownloading"
+    "OnDeviceAiDefaultEnabled"
+    "OnDeviceModelConversationBackend"
+    "AIApiFoundationalModel:model_version/v4"
+    "OnDeviceModelPerformanceParams:compatible_on_device_performance_classes/2%2C3%2C4%2C5%2C6/compatible_low_tier_on_device_performance_classes/2%2C3%2C4"
+    "AIPromptAPI"
     "PromptAPIForGeminiNano"
     "WriterAPIForGeminiNano"
     "RewriterAPIForGeminiNano"
@@ -126,6 +142,7 @@ rec {
     "glic@1"
     "glic-toolbar-height-side-panel@1"
     "enable-webmcp-testing@1"
+    "prompt-api@1"
     "prompt-api-tool-use@1"
     "top-chrome-touch-ui@3"
     "top-chrome-touch-ui@1"
