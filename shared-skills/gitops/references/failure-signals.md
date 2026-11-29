@@ -41,7 +41,9 @@ follows is the delivery view.
    `artifact-authority-source-review` posted `pr-reviewer/verified`; and
    `merge-artifact-publication.yml` merged the PR once `Stacks CI Required` and
    `PR Reviewer Binding` passed.
-5. **Promoted?** Hydrator status, Promoter CRs/PRs, current `env/spokes-dev`.
+5. **Promoted?** Hydrator status, Promoter CRs/PRs,
+   `webrequestcommitstatus/workflow-builder-workloads-health`, current
+   `env/spokes-dev`.
 6. **Synced & admitted?** Target Application source/revision/health,
    `.status.operationState.message` (a failing sync hook parks the entire app
    sync while it reads `OutOfSync` + `Healthy`), and dev Kyverno admission
@@ -52,3 +54,27 @@ follows is the delivery view.
    report `Synced`/`Healthy` on old content.
 8. **Live?** Deployment image and env, pod readiness, `daprd` state, then the
    authenticated user path.
+
+## Active Child-Workload Promotion Gate (WebRequestCommitStatus)
+
+`WebRequestCommitStatus/workflow-builder-workloads-health` (`workloads-health`,
+`stacks#17983`) actively gates GitOps Promoter environment promotion against
+live child-workload health:
+
+- **Authority and transport:** polls the 2-replica HA
+  `gitops-deployment-inventory` service (protected by a PDB) over cert-manager
+  mTLS.
+- **Fail-closed CEL contract:** reports `pending` whenever bindings are
+  incomplete, a new `hydratedSha` has not yet converged, the HTTP status is
+  non-200, or `observedAt` is stale.
+- **Outage expiry (`120s`):** the WRCS CEL carries forward a prior ready state
+  for at most **120 seconds** across an inventory outage, after which it fails
+  closed to `pending` so stale inventory never green-lights a promotion.
+- **Promoter v0.42.1 HTTP transport error nuance:** on a connection/TLS/timeout
+  transport error (no HTTP response), Promoter v0.42.1 sets `Ready=False` /
+  `WebRequestFailed` on the `WebRequestCommitStatus` CR rather than evaluating
+  the CEL expression to a `pending` commit status. Inspect the CR conditions
+  when a promotion stalls without an updated `workloads-health` status.
+- **Dynamic PR labels:** Promoter also maintains best-effort PR labels
+  (`gitops-promoter`, `env:<branch>`, `gate:ready|pending`). These labels are
+  informational only and never override the commit status or CR conditions.

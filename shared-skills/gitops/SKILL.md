@@ -72,13 +72,12 @@ lane resolves an existing image before it builds.
   fails fast if this run is the stale one, so an out-of-order delivery cannot
   cancel the real head.
 - **Reuse resolution.** PR-head and merge-queue lanes run `resolve-tree-image`
-  (`present` | `reuse-tree` | `build`); the pure decision function is
-  `outer-loop-tree-reuse.py`. The push lane runs
-  `resolve-preview-accepted-image`, whose precedence is **`reuse-exact`** (an
-  exact `git-<sha>` tag with merge-queue lineage labels) > **`reuse`** (a
-  `preview/immutable-acceptance` receipt for a content-equivalent image) >
-  **`build`**. Because GitHub fast-forwards `main` to the queue commit, the push
-  lane normally lands on `reuse-exact` and skips its build.
+  (`present` | `reuse-tree` | `build`; pure decision in `outer-loop-tree-reuse.py`).
+  PR CI also reuses verified Hub Tekton `hub/image-build` receipts (`wfb#5371`).
+  The push lane runs `resolve-preview-accepted-image`: **`reuse-exact`** (exact
+  `git-<sha>` tag with merge-queue lineage labels) > **`reuse`** (content-equivalent
+  `preview/immutable-acceptance` receipt) > **`build`**. Because GitHub fast-forwards
+  `main` to the queue commit, the push lane normally lands on `reuse-exact`.
 - **Repair lane.** The push lane's run name is **fixed** (`outer-loop-<image>-<sha12>`),
   so a webhook redelivery is an `AlreadyExists` no-op — but that also means a
   *failed* push build can never be retried under the same name. The repair lane
@@ -115,48 +114,30 @@ lane resolves an existing image before it builds.
 
 ## Protected source landing and factory automation
 
-Read the current native repository rules and exact-head required checks rather
-than hard-coding a ruleset from an old incident. Workflow Builder uses its native
-merge queue; stacks uses its protected reconciler/release lane. Normal factory
-subjects have one durable owner and admitted Hub source-publisher, binding and
-queue-signing roles. Respect any workstation-writer handover; do not self-attest,
-request a direct merge, sign a queue group or manually pin to finish an automated
-test. A factory:bypass repair still needs independent review and protected landing.
+Read current native repository rules and exact-head required checks instead of a
+remembered ruleset. Workflow Builder uses GitHub's native merge queue; stacks
+uses its protected reconciler/release lane. Respect workstation-writer handover
+to Hub source-publisher, binding, and queue-signing roles; never self-attest,
+direct-merge, sign a queue group, or hand-pin to finish an automated test. A
+`factory:bypass` repair still requires independent review and protected landing.
 
-Independent source review/attestation, keyless binding refresh, enqueue,
-merge-group signing, protected merge and release deployment are distinct facts.
-Read the PR's actual native `mergeQueueEntry` head/base, then same-group runs and
-checks; recheck the tuple before an admitted effect. Never substitute a temporary
-PR merge SHA or guessed synthetic group. A null group head is formation/pending,
-not permission to enqueue again. Source green is not group green.
+Keep independent review/attestation, keyless binding refresh, enqueue,
+merge-group signing, protected merge, and release deployment distinct. Read the
+PR's native `mergeQueueEntry` head/base plus same-group runs and checks (never a
+temporary PR merge SHA or synthetic group); a null group head is formation, not
+permission to re-enqueue, and source green is not group green. On stacks, the
+required-CI aggregator requires every declared applicable workflow for the
+immutable merge checkout/base/head with no quiet window; distinguish missing,
+pending, and failed receipts before retrying.
 
-The stacks required-CI aggregator requires every declared applicable workflow
-for the immutable event/checkout comparison. It does not use a quiet window or
-treat an expected workflow's missing run as success. PR-path selection is bound
-to the actual immutable merge checkout/base/head; a historical REST files/base
-list can include paths absent from that patch. Distinguish missing, pending and
-failed receipts before retrying or extending a timeout. Keep exact head, event,
-PR membership and latest-attempt qualification.
-
-Read checks plus relevant commit statuses at their exact subject. An older
-binding failure may predate a later qualified attestation; reread/evaluate the
-actual binding outcome instead of duplicating a write. Advisory preview statuses
-do not become required merely because they are red; retain them as observations
-and use current native rules. Unknown write effects require readback, never an
-automatic resend or alternate signer.
-
-Keep one owner for each watcher and honor source-issued refresh times and rate
-budgets. Do not repeatedly read broad historical Actions inventories. Preserve
-qualified immutable evidence and rerun only when a material source/configuration
-change invalidates it or a specific integration boundary remains uncovered.
-Changing main alone does not establish invalidation of every frozen acceptance
-tuple. Verify the actual generation, source, catalog, digest and reviewed diff.
-
-For actual deployment follow merged source → build/digest → committed release →
-promotion → named native application successful sync → full owned readiness and
-the changed user path. Earlier build/rollout duration measurements are historical
-observations, not a fixed current SLA. Never turn Ready signer pods or source
-staging into evidence of an actual App-authenticated signing/publication effect.
+Read checks and commit statuses at their exact subject: reconcile older binding
+failures against the latest qualified attestation, treat advisory preview
+statuses as non-required observations, and read back unknown write effects
+instead of resending. Keep one watcher owner, honor rate budgets, preserve
+qualified immutable evidence until a material change invalidates it, and trace
+deployment end-to-end (merged source -> build/digest -> committed release ->
+promotion -> named native Application sync -> owned workload readiness -> user
+path). Ready signer pods or staged source never prove App-authenticated effects.
 
 ## Failure signals
 
@@ -307,7 +288,7 @@ the older `Task-update-stacks-image` and standalone pointer workflow are retired
 | Diagnose a `1/2` Dapr workload                           | Check app container, `daprd` health/logs, placement/scheduler/control plane, Components, then recycle only the affected pod after proving control-plane health  |
 | Diagnose Workflow MCP auth                               | Use the `workflow-builder` skill and `docs/workflow-mcp-server.md`; separate workspace keys, optional session context, and internal assertions                  |
 | Deliver or recover durable execution evidence            | Inspect `docs/execution-evidence.md`, object-store config, archive reconciler env, ClickHouse evidence tables, release pins, and the live query surface          |
-| Roll the `dapr-agent-py-sandbox` pin                     | One pin feeds the harness (`dapr-agent-harness`) and the executor image on the BFF; wait for `rollout status` on `dapr-agent-harness`, `workflow-orchestrator`, and `workflow-builder` before a live proof |
+| Roll the `dapr-mastra` or `dapr-agent-py-sandbox` pin    | `dapr-mastra` feeds `dapr-mastra-harness` (85 s graceful drain) separately from `dapr-agent-py-sandbox`, which feeds `dapr-agent-harness` and the BFF executor image; wait for `rollout status` on the affected harness, `workflow-orchestrator`, and `workflow-builder` before a live proof |
 | Deliver a Kiota generated action                         | Use `generated-actions` for package authoring and promotion; then prove the reviewed Workflow Builder package, seed hook, `kiota-mcp` / `generated-action-runtime` image pins, hydration/promotion, live catalog row, and one credential-reference execution |
 | Triage a run start refused `409 instance_conflict_live`  | Compare the durable instance against its execution row: the instance is live while the row reads terminal. Find the divergence; `WORKFLOW_ALLOW_DESTRUCTIVE_ID_REUSE=true` is a rollback lever, not a fix |
 | Diagnose Tailscale exposure                              | Read the owning Ingress/LoadBalancer/ProxyGroup manifests, `docs/tailscale-naming.md`, and `policy.hujson`; identify device versus service-host ownership first |
@@ -341,10 +322,15 @@ controller, inventory, and live runtime evidence as authoritative.
 
 Build and promotion state live on the hub (`--kubeconfig ~/.kube/hub-config`):
 `pipelineruns -n tekton-pipelines --sort-by=.metadata.creationTimestamp` and
-`promotionstrategy,pullrequest,timedcommitstatus -A`. Application and workload
-state live on the target (`--context dev`). Inspect one failing owner at a time;
-do not bulk-sync or restart unrelated controllers to hide the first causal
-error.
+`promotionstrategy,pullrequest,timedcommitstatus,webrequestcommitstatus -A`.
+`WebRequestCommitStatus/workflow-builder-workloads-health` (`workloads-health`)
+gates promotion over cert-manager mTLS to HA `gitops-deployment-inventory` and
+maintains best-effort PR labels (`gitops-promoter`, `env:<branch>`,
+`gate:ready|pending`, `stacks#17983`); see
+[Failure signals](references/failure-signals.md) for the outage-expiry and
+Promoter v0.42.1 transport-error contract. Application and workload state live
+on the target (`--context dev`). Inspect one failing owner at a time; do not
+bulk-sync or restart unrelated controllers to hide the first causal error.
 
 ## Stable Invariants
 
@@ -364,7 +350,8 @@ error.
   projection fence. Environments that set nothing inherit the base ConfigMap, so
   the base value is the one that matters.
 - The Dapr control plane is versioned per target, not fleet-wide. The shared base
-  carries the host control plane and preview vClusters carry their own chart pin
+  carries the host control plane (including Dapr `1.19.2-wfb.1` sidecar admission
+  checked in `call-contract-dapr.ts`) and preview vClusters carry their own chart pin
   (asserted by `scripts/gitops/validate-preview-vcluster-surface.sh`, which must
   move in the same change). Never state a fleet version from one target's manifests.
 - Runtime selection comes from the workflow-builder runtime registry and live

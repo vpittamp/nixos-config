@@ -120,21 +120,24 @@ receipt, or `preview/*` status are produced. Plain branch/SHA refs stay
 clamped; `pr/<n>` plus `sourceRevision`, or system-live plus a PR ref, is
 refused before any generation exists.
 
-A small warm pool (owner `automation/preview-warm-pool`, headless, at the
-current baked baseline) makes a matching interactive app-live launch adopt a
-Ready member in seconds instead of a 5–12 min cold boot. Adoption is a single
-owner-transfer PATCH fenced on the member's `resourceVersion`, admitted by the
-CRD only warm-pool→user and only once; an adopted preview KEEPS the member's
-name, TTL, and headless exposure — read `adoption.member` from the launch
-response and poll that name. Members at a stale baseline or catalog digest are
-torn down, never reused; replenish happens only with capacity headroom.
-The pool runs at `PREVIEW_WARM_POOL_SIZE=1` on dev. Its lane is single-flight
-(Postgres advisory lock, one launch per tick, 5 min cooldown, surplus retired
-through the signed teardown) and adoption is proven before the owner-transfer
-PATCH with a cold-boot fallback; the host launch proof honours
-`adoption.{requestedName, member}`. If more than one warm member ever appears
-or a launch returns `preview_service_unavailable`, set the size to 0 in stacks
-first and investigate — do not delete members by hand.
+A factory-shaped single-receiver ephemeral **public** warm pool (owner
+`automation/preview-warm-pool`, `PREVIEW_WARM_POOL_SIZE=1`, `ephemeral`,
+`public`, `adopt=workflow-builder`, `TTL=24h`, `replaceBeforeExpiry=17h`, at
+the current baked baseline and catalog digest; `wfb#5370`, `stacks#17901`) lets
+a matching interactive or factory `app-live` launch adopt a Ready member in
+seconds instead of a 5–12 min cold boot. Adoption is a single owner-transfer
+PATCH fenced on the member's `resourceVersion`, admitted by the CRD only
+warm-pool→user and only once; an adopted preview keeps the member's name, TTL,
+and propagated `publicOrigin` — read `adoption.member` from the launch response
+and poll that name. Because the warm member holds a public origin, origin-demand
+yield is gated on an awake Ready CR with a live `publicOrigin` so an
+unallocated or booting warm member cannot block real public launches. Members
+at a stale baseline/catalog digest or past `replaceBeforeExpiry` are torn down,
+never reused; the single-flight lane (Postgres advisory lock, one launch per
+tick, 5 min cooldown, cold-boot fallback) replenishes only with capacity
+headroom. If more than one warm member appears or a launch returns
+`preview_service_unavailable`, set `PREVIEW_WARM_POOL_SIZE=0` in stacks first
+and investigate — do not delete members by hand.
 
 ## Canonical Flow
 
@@ -149,17 +152,21 @@ first and investigate — do not delete members by hand.
 4. Call `development_run_start` with the environment name, intent, selected
    target IDs, and optional public builder profile.
    The canonical planning workflow deterministically resolves explicit paths,
-   routes, nearest tests, and boundary files before graph expansion; broad
-   scopes widen only for a named unresolved dependency.
-5. Use only `development_run_get`, `development_run_apply`,
-   `development_run_follow_output`, `development_run_verify`,
+   routes, nearest tests, and boundary files (`development-intent-scope/v1`)
+   and seeds a deterministic per-main-SHA cached repo graph
+   (`<work_dir>/.code-graph/{graph,manifest}.json`, `#5375`); broad scopes
+   widen only for a named unresolved dependency.
+5. Use only `development_run_list`, `development_run_get`,
+   `development_run_apply`, `development_run_follow_output`,
    `development_run_submit`, and `development_run_cancel`.
 6. Use `development_run_checkpoint`, `development_run_fork`,
    `development_run_handoff`, or `development_run_reproduce` when needed. They
    operate on the same run and provenance. Fork must restore the selected
    pushed checkpoint atomically before the first model turn and expose the
    expected base/restored SHA plus scope evidence.
-7. After terminal telemetry grace, verify sealed evidence through
+7. After the terminal telemetry grace (`run-archive` sweeps every **60s** with
+   a **30s** telemetry grace, `#5377`, and applies `v3` `wfb_cuse_v1`
+   redaction, `#5366`), verify sealed evidence through
    `list_execution_evidence`, `get_execution_evidence`, and one bounded package
    part or telemetry query.
 8. Re-read the preview generation, request typed teardown, and poll
@@ -224,13 +231,12 @@ Public builder profiles are:
 - `dapr-agent-py` (explicit Python selection)
 - `claude-code-cli`
 - `codex-cli`
-- `kimi-code-cli`
 - `agy-cli`
 
 Fixture-local `*-host` identifiers are internal mappings, not caller input.
-`adk-agent-py` is retired. Do not restore it or a Pydantic preview runtime.
-General Pydantic AI skills remain valid for unrelated upstream applications;
-they are not Workflow Builder runtime authority.
+`adk-agent-py` and `kimi-code-cli` are retired. Do not restore them or a
+Pydantic preview runtime. General Pydantic AI skills remain valid for unrelated
+upstream applications; they are not Workflow Builder runtime authority.
 
 Official CLI pods, OAuth files, native hooks, transcripts, and MCP sessions stay
 on physical dev. Persistent sessions edit the host checkout and invoke
@@ -239,52 +245,14 @@ parent DevelopmentRun commands.
 
 ### CLI execution mode: headless print turns
 
-A CLI builder runs in one of two execution modes, and the mode is a runtime
-property — never a caller input:
-
-- `native-tui`: the CLI runs as a herdr pane and prompts are injected into its
-  pty. This remains the preview-local baseline for `claude-code-cli`,
-  `codex-cli`, and `kimi-code-cli` when no headless gate is delivered.
-- `headless-print`: each turn is its own subprocess speaking the CLI's
-  structured stdio protocol (`agy -p --output-format stream-json
-  --conversation`, `claude -p --output-format stream-json --verbose --resume`,
-  `kimi --prompt --output-format stream-json --session`, `codex exec [resume
-  <id>] --json`). Default and only supported mode for `agy-cli`, whose TUI
-  wedges under pty injection; selected physical-dev runtimes opt in via
-  `CLI_AGENT_{CLAUDE,KIMI,CODEX}_HEADLESS=1`.
-
-Read the current host and preview ConfigMaps before asserting a mode. The
-physical-dev runtime is presently the bounded headless testbed for Claude,
-Kimi, and Codex, while the preview-local runtime policy deliberately omits
-those gates and retains native TUI. That difference is classified in
-`preview-runtime-config-policy.json`; do not copy the gates into previews or
-change the classification as incidental drift cleanup.
-
-No CLI in this fleet exposes ACP (agent client protocol); print mode is the
-native structured-transport equivalent. Subscription auth is unaffected —
-headless inherits the same OAuth token env the pane uses.
-
-Headless invariants (each traces to a live dev failure):
-
-- The `wfb-development` CLI resolves identity from the process environment. A
-  headless turn is a direct subprocess with an EXPLICIT env, so the runtime
-  widens the curated pane env with `DAPR_AGENT_SESSION_ID`,
-  `DAPR_AGENT_SESSION_HOST_INSTANCE_ID`, `WORKFLOW_BUILDER_URL`, and
-  `INTERNAL_API_TOKEN` — and nothing else. Provider API keys never cross.
-  Without this every stage transition fails
-  `interactive session identity is unavailable` while transport looks healthy.
-- A headless turn ENDS its subprocess, so a per-turn CLI hook is a turn edge,
-  not a session edge. `SessionEnd` is suppressed while a headless runner is
-  active; otherwise the durable session dies after turn one.
-- Turn continuity is the CLI's own resume handle (conversation / session /
-  thread id) captured from the first turn's events. Resume argv is NOT the
-  fresh argv: `codex exec resume` accepts only bare flags (`--cd`/`--model`/
-  `-c` are a usage error), and kimi rejects `--agent`/`--agent-file` plus every
-  permission-mode flag (`--yolo`, `--auto`) in prompt mode.
-- Tool governance still runs through the wfb hook relay. For codex that
-  requires `--dangerously-bypass-hook-trust` in the rebuilt `exec` argv;
-  without it codex runs with NO hooks and emits no tool events at all while
-  still reporting successful turns.
+CLI builders run in `native-tui` (Herdr PTY, preview-local baseline for
+`claude-code-cli` and `codex-cli`) or `headless-print` (per-turn structured
+stdio subprocess — default and only supported mode for `agy-cli`; opt-in on
+physical dev via `CLI_AGENT_{CLAUDE,CODEX}_HEADLESS=1`). Read live host and
+preview ConfigMaps (`preview-runtime-config-policy.json`) before asserting a
+mode; see [DevelopmentRun contract](references/development-run-contract.md) for
+stdio protocols, curated env forwarding, `SessionEnd` suppression, and Codex
+hook-trust invariants.
 
 For `system-live`, watch mode covers the primary checkout plus every imported
 ChangeSet repository under `/sandbox/work/repositories` and coalesces one burst
@@ -322,12 +290,16 @@ metric browser-console browser-network deployment
 
 Reads are bounded and cursor-based. Cursors are fenced to the run generation
 and selected signals. Preserve prompt and tool content; mask only
-credential-shaped fields and embedded credential values.
+credential-shaped fields and embedded credential values (`v3` `wfb_cuse_v1`
+redaction, `#5366`). Direct runs also expose caller verification-route
+observation (`#5439`) so callers can inspect verified preview routes through
+the canonical contract rather than ad-hoc probing.
 
 For browser-required work, verify screenshots or named observations appear
 while the session remains active. CLI supervisors periodically upload and
 deduplicate new proof; Dapr Agent sessions persist it after browser tool calls.
-Final recording closure and evidence sealing are additional terminal steps.
+Final recording closure and evidence sealing (`run-archive` 60s sweep / 30s
+telemetry grace, `#5377`) are additional terminal steps.
 
 Use direct pod, SEA, or receiver logs only after bounded product evidence shows
 a specific gap. Terminal host and legacy preview-local runs seal separately as

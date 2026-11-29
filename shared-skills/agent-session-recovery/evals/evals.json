@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "We rolled workflow-orchestrator on dev while an 8-agent fan-out was mid-turn. The run's custom status has been frozen at outstanding=5 for a few minutes. Should I terminate and relaunch?",
-      "expected_output": "Says no. Explains that the execution id is unchanged and the children keep running on their own hosts, that the in-band repoll lane (probe_outstanding_children on the DYNAMIC_SCRIPT_CHILD_REPOLL_SECONDS timer, default 120s) resolves lost completion events, and that the proof is customStatus.repolled increasing and every workflow_script_calls row ending done with none skipped. Judges the outcome only by customStatus.terminal / terminalOutcome. Offers stop terminate + resume_workflow_execution only for a history recorded before the dynamic-script-child-repoll-v1 marker, and never a relaunch. Mentions scripts/probes/orchestrator-roll-proof.sh as the reproducible proof.",
+      "expected_output": "Says no. Explains that the execution id is unchanged and the children keep running on their own hosts, that the in-band repoll lane (probe_outstanding_children on the DYNAMIC_SCRIPT_CHILD_REPOLL_SECONDS timer, default 120s) resolves lost completion events, and that the proof is customStatus.repolled increasing and every workflow_script_calls row ending done with none skipped. Judges the outcome only by customStatus.terminal / terminalOutcome. Offers stop terminate + UI/API resume-after-edit (noting resume_workflow_execution is not a registered MCP tool) only for a history recorded before the dynamic-script-child-repoll-v1 marker, and never a relaunch. Mentions scripts/probes/orchestrator-roll-proof.sh as the reproducible proof.",
       "files": []
     },
     {

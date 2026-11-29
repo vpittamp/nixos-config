@@ -7,11 +7,11 @@ path. Source types and live receipts remain authoritative.
 
 | Operation | Purpose |
 | --- | --- |
+| `development_run_list` | List DevelopmentRuns in the authenticated workspace. |
 | `development_run_start` | Compile and persist immutable run authority. |
 | `development_run_get` | Return plan, phase, gates, receipts, and next actions. |
 | `development_run_apply` | Apply one compiler-owned semantic generation. |
 | `development_run_follow_output` | Read bounded exact-generation signals. |
-| `development_run_verify` | Run impact-derived policy gates. |
 | `development_run_submit` | Preflight and create policy-owned linked delivery. |
 | `development_run_cancel` | Stop the run and execute compiler-owned cleanup. |
 | `development_run_checkpoint` | Persist a point on the same run. |
@@ -79,14 +79,19 @@ published.
 
 Browser screenshots and named observations are persisted and deduplicated while
 an interactive CLI remains active, and Dapr Agent browser tools persist their
-evidence after tool calls. Terminal video flush and package sealing complete the
-record but are not the first capture boundary.
+evidence after tool calls. Direct runs also expose caller verification-route
+observation (`#5439`) through the canonical observation boundary. Terminal
+video flush and package sealing (`run-archive` 60s sweep / 30s telemetry grace,
+`#5377`; `v3` `wfb_cuse_v1` redaction, `#5366`) complete the record but are not
+the first capture boundary.
 
-Before Graphify analysis, deterministic intent scoping resolves explicit paths,
-parameterized routes, nearest tests, and repository boundary files. Broad
-requested scopes are fallback bounds; only a named unresolved dependency
-authorizes expansion. The run retains the bounded
-`development-intent-scope/v1` receipt.
+Deterministic intent scoping resolves explicit paths, parameterized routes,
+nearest tests, and repository boundary files (`development-intent-scope/v1`),
+and workspace seeding attaches the deterministic per-main-SHA cached repo graph
+built by `scripts/code-graph/build-graph.py` at
+`<work_dir>/.code-graph/{graph,manifest}.json` (`#5375`). Broad requested
+scopes are fallback bounds; only a named unresolved dependency authorizes
+expansion.
 
 ## Terminal Contract
 
@@ -107,7 +112,7 @@ may retry against the accepted SHA without recapturing or releasing source.
 An attached interactive session is owned by its active DevelopmentRun.
 Independent stop is refused with 409 `active_development_run_session`; cancel
 through the parent. Direct stop is allowed after the run is `delivered`,
-`failed`, or `cancelled`.
+`submission-ready`, `failed`, or `cancelled`.
 
 Cancellation is persisted by the host before a runtime-specific local
 preemption is attempted. Closing provider I/O and emitting
@@ -124,3 +129,50 @@ atomically restores the selected durable checkpoint before its first model
 turn. The receipt binds the expected base SHA, restored SHA, immutable target
 scope, checkpoint id, and parent lineage; restore or scope failure rejects the
 fork instead of starting from a clean checkout.
+
+## CLI Execution Mode: Headless Print Turns
+
+A CLI builder runs in one of two execution modes, and the mode is a runtime
+property — never a caller input:
+
+- `native-tui`: the CLI runs as a herdr pane and prompts are injected into its
+  pty. This remains the preview-local baseline for `claude-code-cli` and
+  `codex-cli` when no headless gate is delivered (`kimi-code-cli` is retired).
+- `headless-print`: each turn is its own subprocess speaking the CLI's
+  structured stdio protocol (`agy -p --output-format stream-json
+  --conversation`, `claude -p --output-format stream-json --verbose --resume`,
+  `codex exec [resume <id>] --json`). Default and only supported mode for
+  `agy-cli`, whose TUI wedges under pty injection; selected physical-dev
+  runtimes opt in via `CLI_AGENT_{CLAUDE,CODEX}_HEADLESS=1`.
+
+Read the current host and preview ConfigMaps before asserting a mode. The
+physical-dev runtime is the bounded headless testbed for Claude and Codex,
+while the preview-local runtime policy deliberately omits those gates and
+retains native TUI. That difference is classified in
+`preview-runtime-config-policy.json`; do not copy the gates into previews or
+change the classification as incidental drift cleanup.
+
+No CLI in this fleet exposes ACP (agent client protocol); print mode is the
+native structured-transport equivalent. Subscription auth is unaffected —
+headless inherits the same OAuth token env the pane uses.
+
+Headless invariants (each traces to a live dev failure):
+
+- The `wfb-development` CLI resolves identity from the process environment. A
+  headless turn is a direct subprocess with an EXPLICIT env, so the runtime
+  widens the curated pane env with `DAPR_AGENT_SESSION_ID`,
+  `DAPR_AGENT_SESSION_HOST_INSTANCE_ID`, `WORKFLOW_BUILDER_URL`, and
+  `INTERNAL_API_TOKEN` — and nothing else. Provider API keys never cross.
+  Without this every stage transition fails
+  `interactive session identity is unavailable` while transport looks healthy.
+- A headless turn ENDS its subprocess, so a per-turn CLI hook is a turn edge,
+  not a session edge. `SessionEnd` is suppressed while a headless runner is
+  active; otherwise the durable session dies after turn one.
+- Turn continuity is the CLI's own resume handle (conversation / session /
+  thread id) captured from the first turn's events. Resume argv is NOT the
+  fresh argv: `codex exec resume` accepts only bare flags (`--cd`/`--model`/
+  `-c` are a usage error).
+- Tool governance still runs through the wfb hook relay. For codex that
+  requires `--dangerously-bypass-hook-trust` in the rebuilt `exec` argv;
+  without it codex runs with NO hooks and emits no tool events at all while
+  still reporting successful turns.

@@ -1,8 +1,8 @@
 # Native CLI Runtime Contract
 
-`claude-code-cli`, `codex-cli`, `kimi-code-cli`, `agy-cli`, and other
-`interactive-cli` runtimes run the official vendor binary, never an SDK
-reimplementation, in one of two execution modes. Do not confuse the mode with
+`claude-code-cli`, `codex-cli`, `agy-cli`, and other `interactive-cli` runtimes
+run the official vendor binary, never an SDK reimplementation, in one of two
+execution modes (`kimi-code-cli` is retired). Do not confuse the mode with
 the registry field: `capabilities.cliExecutionMode` accepts only `native-tui`
 and asserts terminal attachability, which the workflow bridge requires of every
 `interactiveTerminal` runtime (agy included) alongside the registry-owned
@@ -10,16 +10,15 @@ and asserts terminal attachability, which the workflow bridge requires of every
 as `executionMode` in the start result:
 
 - `native-tui`: the binary runs inside Herdr's PTY and prompts are injected into
-  it. This is the default for Claude, Codex, and Kimi and is required for
-  attached human sessions that need a live terminal.
+  it. This is the default for Claude and Codex and is required for attached
+  human sessions that need a live terminal.
 - `headless-print`: each turn is its own subprocess speaking the vendor's
   structured stdio protocol (Claude `-p --output-format stream-json --verbose`,
-  Kimi `--prompt --output-format stream-json`, Codex `exec --json`, and agy
-  `-p --output-format stream-json`), with turn continuity through that CLI's own
-  resume handle. It is the default and only supported mode for `agy-cli`, whose
-  TUI wedges under PTY injection. Opt in for the others with
-  `CLI_AGENT_{CLAUDE,KIMI,CODEX}_HEADLESS=1`. No vendor here offers ACP; print
-  mode is the structured-transport equivalent.
+  Codex `exec --json`, and agy `-p --output-format stream-json`), with turn
+  continuity through that CLI's own resume handle. It is the default and only
+  supported mode for `agy-cli`, whose TUI wedges under PTY injection. Opt in
+  for the others with `CLI_AGENT_{CLAUDE,CODEX}_HEADLESS=1`. No vendor here
+  offers ACP; print mode is the structured-transport equivalent.
 
 ## Invariants
 
@@ -27,10 +26,10 @@ as `executionMode` in the start result:
   session Secret path. Do not replace it with a provider API key or an SDK
   client. Headless print mode runs the same binary under the same subscription
   token, so the auth contract is unchanged.
-- Public `app-live` and `system-live` profiles are `dapr-agent-py`,
-  `claude-code-cli`, `codex-cli`, `kimi-code-cli`, and `agy-cli`. Fixture-local
-  `*-host` values are internal adapter mappings and must not be caller input.
-  `adk-agent-py` is retired.
+- Public `app-live` and `system-live` profiles are `dapr-mastra` (default for
+  new work), `dapr-agent-py`, `claude-code-cli`, `codex-cli`, and `agy-cli`.
+  Fixture-local `*-host` values are internal adapter mappings and must not be
+  caller input. `adk-agent-py` and `kimi-code-cli` are retired.
 - In a persistent CLI profile, edit the seeded host checkout and run
   `wfb-development apply`, `observe`, or `verify`. The application reconstructs
   the parent DevelopmentRun and compiler-owned adapter from session identity.
@@ -40,9 +39,6 @@ as `executionMode` in the start result:
 - Inspect through the session's Playwright MCP. Submission and cancellation are
   parent-run gates. Arbitrary event payloads and unrelated workflow actions are
   rejected. Never copy an OAuth Secret or CLI pod into the vCluster.
-- Kimi Code uses device-login OAuth from
-  `$KIMI_CODE_HOME/credentials/kimi-code.json`. Capture and rotate only that
-  file; remove Kimi and Moonshot API-key variables before launching the CLI.
 - Workflow kickoff is accepted only after the native composer reports a
   positive receipt. Native hooks own completion, failure, permission, and
   compaction events. Transcript ingestion is append-only and retains a durable

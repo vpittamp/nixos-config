@@ -93,21 +93,29 @@ every interaction with it:
   new query cannot reach its sources.
 
 Continuous queries and their windows: workflow-execution start-orphaned (30 m),
-Kueue workload-orphaned (5 m), Kueue admission-urgent (3 m), and Dapr resource
-drift (60 s, restricted to the `dapr.io` group). Incident detectors the BFF
-admits include those plus the CDC slot watchdog, the heartbeat watchdog, the
-Kueue admission-stalled lane, the Dapr resource warning lane, and the
-ClickHouse telemetry stalled-reminder-storm lane.
+Kueue workload-orphaned (5 m), Kueue admission-urgent (3 m), Dapr resource
+drift (60 s, restricted to the `dapr.io` group), and the factory delivery-board
+queries (`query-delivery-phase-undispatched`, `query-delivery-phase-unsettled`,
+and `query-drasi-pipeline-canary`, `D854`). Incident detectors and alert lanes
+admitted on dev include those plus the CDC slot watchdog, the heartbeat
+watchdog, the Kueue admission-stalled lane, the Dapr resource warning lane, the
+ClickHouse telemetry stalled-reminder-storm lane, `D930` MinIO quota alerts,
+and `D288` P2 outer-loop forwarding. For runtime telemetry noise hygiene,
+`dapr-mastra` ships structured logs via OTLP `/v1/logs` and intentionally
+suppresses `traceparent` and per-delta OTEL spans on transient
+`agent.message_delta` notifications (`#5391`).
 
 ## CDC Is The Fragile Part
 
-Drasi consumes Postgres changes through two logical replication slots,
-`rg_workflow_builder_postgres_v3` and `rg_workflow_builder_k8s_observations_v4`.
-If a slot goes inactive long enough to fall past `max_slot_wal_keep_size`, the
-server invalidates it and **every continuous query goes silent** while every
-other surface still looks healthy.
+Drasi consumes Postgres changes through **three** monitored logical replication
+slots: `rg_workflow_builder_postgres_v3`,
+`rg_workflow_builder_k8s_observations_v4`, and
+`rg_workflow_builder_delivery_board_v1`. If a slot goes inactive long enough to
+fall past `max_slot_wal_keep_size`, the server invalidates it and **every
+continuous query on that source goes silent** while every other surface still
+looks healthy.
 
-Recognise it by: both slots `active = f` with `wal_status = lost`; the
+Recognise it by: one or more slots `active = f` with `wal_status = lost`; the
 reactivator pods restarting with "Unable to obtain valid replication slot";
 `drasi-cdc-health` at `0/1`; and — the only ambient sign — the dev Application
 `dev-drasi-workflow-monitoring` sitting in `Progressing`.
@@ -119,46 +127,60 @@ A CDC slot check now runs inside the heartbeat lane and raises
 `drasi-cdc-slot-lost`; treat that reason as "queries are blind", not as a
 warning.
 
-Recovery, proven end to end:
+Recovery, proven end to end (always resolve the current CNPG primary dynamically
+by label instead of hardcoding a pod ordinal):
 
 ```bash
-# 1. drop the invalidated slots (a lost slot is inactive, so this is safe)
-kubectl --context dev exec -n workflow-builder postgresql-cnpg-1 -c postgres -- \
-  psql -U postgres -d workflow_builder -Atc \
-  "select pg_drop_replication_slot('rg_workflow_builder_postgres_v3'); \
-   select pg_drop_replication_slot('rg_workflow_builder_k8s_observations_v4');"
+PRIMARY=$(kubectl --context dev -n workflow-builder get pod \
+  -l cnpg.io/cluster=postgresql-cnpg,role=primary \
+  -o jsonpath='{.items[0].metadata.name}')
 
-# 2. restart BOTH reactivators BY NAME (their labels are not app=<name>)
+# 1. drop only invalidated (wal_status = lost) slots
+kubectl --context dev exec -n workflow-builder "$PRIMARY" -c postgres -- \
+  psql -U postgres -d workflow_builder -Atc \
+  "select pg_drop_replication_slot(slot_name) from pg_replication_slots \
+   where slot_name in ( \
+     'rg_workflow_builder_postgres_v3', \
+     'rg_workflow_builder_k8s_observations_v4', \
+     'rg_workflow_builder_delivery_board_v1' \
+   ) and wal_status = 'lost';"
+
+# 2. restart affected reactivators BY NAME (their labels are not app=<name>)
 kubectl --context dev -n drasi-system get pods | grep reactivator
-kubectl --context dev -n drasi-system delete pod <postgres-v3-reactivator> <k8s-observations-v4-reactivator>
+kubectl --context dev -n drasi-system delete pod <affected-reactivator-pods>
 
 # 3. re-bootstrap the queries, which otherwise keep stale state
 kubectl --context dev -n drasi-system rollout restart deploy/default-query-host
 ```
 
-Debezium recreates both slots within about fifteen seconds and streams from the
-latest LSN, so there is no snapshot and no backfill of the silent window — data
-lost to the outage stays lost. Verify all four of: slots `active = t` with
-`wal_status = reserved`, `drasi-cdc-health` `1/1`, the Application `Healthy`,
-and each query logging `Status updated to Running` in `default-query-host`.
+Debezium recreates the dropped slots within about fifteen seconds and streams
+from the latest LSN, so there is no snapshot and no backfill of the silent
+window — data lost to the outage stays lost. Verify all four of: all 3 slots
+`active = t` with `wal_status = reserved`, `drasi-cdc-health` `1/1`, the
+Application `Healthy`, and each query logging `Status updated to Running` in
+`default-query-host`.
 
 ## Verification Recipes
 
 Prove a signal arrived rather than assuming it did:
 
 ```bash
+PRIMARY=$(kubectl --context dev -n workflow-builder get pod \
+  -l cnpg.io/cluster=postgresql-cnpg,role=primary \
+  -o jsonpath='{.items[0].metadata.name}')
+
 # notification rows, newest first (source, trigger, app, time)
-kubectl --context dev exec -n workflow-builder postgresql-cnpg-1 -c postgres -- \
+kubectl --context dev exec -n workflow-builder "$PRIMARY" -c postgres -- \
   psql -U postgres -d workflow_builder -Atc \
   "select source, activity_type, coalesce(correlation->>'notificationTrigger','-'), \
           resource_name, observed_at from gitops_activity_events \
    where activity_type = 'argocd.application' order by observed_at desc limit 5"
 
 # durability: re-run after five minutes; rows must survive the prune tick
-# CDC slot health
-kubectl --context dev exec -n workflow-builder postgresql-cnpg-1 -c postgres -- \
+# CDC slot health (expect all 3 rg_* slots active=t, wal_status=reserved)
+kubectl --context dev exec -n workflow-builder "$PRIMARY" -c postgres -- \
   psql -U postgres -d workflow_builder -Atc \
-  "select slot_name, active, wal_status from pg_replication_slots where slot_name like 'rg_%'"
+  "select slot_name, active, wal_status from pg_replication_slots where slot_name like 'rg_%' order by slot_name"
 
 # subscribed spoke applications
 kubectl --context hub-cluster get application -A -l notifications.stacks.io/spoke=dev --no-headers | wc -l
@@ -174,8 +196,11 @@ manufacture a health event.
 
 State these plainly rather than implying full coverage:
 
-- No post-merge smoke or canary runs on dev; a rollout that is healthy but
-  wrong produces no signal.
+- `WebRequestCommitStatus/workflow-builder-workloads-health` (`gitops` skill)
+  now actively gates promotion on child-workload health via HA
+  `gitops-deployment-inventory`, but no post-merge functional smoke or canary
+  runs on dev; a rollout that stays healthy while behaving wrongly produces no
+  signal.
 - Only labelled hub-side dev child Applications are subscribed; anything
   outside that selector is invisible to the notification lane.
 - Preview-local activity does not reach the host feed.

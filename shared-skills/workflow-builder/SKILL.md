@@ -134,6 +134,12 @@ the tools run (`docs/harness-host.md`):
   readiness probe gates on `ok`.
 - Resilience proven live (executor pod and harness replica each deleted
   mid-turn; same execution finishes): `agent-session-recovery`.
+- `dapr-mastra` newly served models (`zai/glm-5.4`, `openai/gpt-6.2-sol`,
+  `googleai/gemini-4-neon`, `anthropic/claude-haiku-5-5`) are declared via
+  `capabilities.modelServability`. For Mastra concurrency limiting, durable
+  429/529 retry backoff, `agent.llm_usage` fields, delta-span suppression, and
+  workspace size errors, read
+  [Mastra runtime resiliency](references/mastra-runtime-resiliency.md).
 
 ## Error feedback and evidence size
 
@@ -211,8 +217,8 @@ evidence through the existing archive contract without printing credentials.
 | Set or debug a persistent goal   | `docs/goal-loop.md` and goal application adapters                                      |
 | Produce typed run artifacts      | `docs/workflow-artifacts.md`                                                           |
 | Query terminal/post-teardown evidence | `docs/execution-evidence.md` and Workflow MCP execution-evidence tools            |
-| Inspect or restore run code      | `list_code_checkpoints`, `get_checkpoint_diff`, `restore_checkpoint`, `continue_checkpoint` |
-| Resume or fork a run             | `resume_workflow_execution` and `docs/dynamic-script-workflows.md`                      |
+| Inspect or restore code / checkpoints | MCP: `list_code_versions`, `lab_list_code_checkpoints`, `restore_session_checkpoint`, `promote_session_checkpoint_to_pr`, `rewind_session_context` (per-tool execution checkpoints/diffs are UI/API) |
+| Resume or fork a run             | UI/API resume-after-edit surface (`docs/dynamic-script-workflows.md`; not an MCP tool); `development_run_fork` for DevelopmentRuns |
 | Promote a run's code to a PR     | `promote_run_to_pr`                                                                     |
 | Edit prompts or presets          | Prompt Workbench components, prompt APIs, and current prompt docs                      |
 | Diagnose a rollout               | Use `gitops`                                                                           |
@@ -244,21 +250,15 @@ evidence through the existing archive contract without printing credentials.
   preview-local activity and sealed evidence enter only through federated,
   read-only application ports. Presentation code must not know preview database
   credentials, namespaces, broker URLs, or Kubernetes clients.
-- Preview development uses `development_run_get` and
-  `development_run_follow_output`; checkpoint, fork, handoff, and reproduction
-  use their corresponding `development_run_*` commands on the same run. Generic
-  workflow continuation is not a second preview-development path.
-- DevelopmentRun fork restores a durable checkpoint atomically before the first
-  model turn and proves its base/restored SHA, immutable scope, and lineage.
-  Current-generation verification persists an accepted candidate before
-  optional demo or delivery work, so downstream failure does not discard it.
-- Do not stop a builder session independently while its DevelopmentRun is
-  active. A 409 `active_development_run_session` is an ownership guard; call
-  `development_run_cancel`. Direct stop is valid after the parent is terminal.
-- A `system-live` stacks tree with no rendered infrastructure delta is a
-  successful no-op: it acquires no temporary ownership and has no readiness
-  work. Cancellation releases application adoption before infrastructure
-  ownership and restores the exact baseline before ArgoCD resumes.
+- Preview development uses `development_run_get` / `development_run_follow_output`
+  and `development_run_{checkpoint,fork,handoff,reproduce}`; generic continuation
+  is not a second preview path. Fork restores a durable checkpoint atomically
+  before turn 1; current-generation verification persists an accepted candidate
+  before optional demo/delivery. Do not stop an active builder session directly
+  (409 `active_development_run_session` -> call `development_run_cancel`). A
+  `system-live` tree with no rendered delta is a no-op; cancellation releases
+  application adoption before infrastructure ownership and restores baseline
+  before ArgoCD resumes.
 - Agent MCP configuration is resolved at session launch. Project access is the
   ceiling; per-agent allowed tools can only narrow it.
 - OAuth and ActivePieces credentials are reference-forwarded. Plaintext must not
@@ -309,12 +309,18 @@ For a failed or silent run, inspect in order:
    the exact execution ID is unknown.
 2. Call `debug_workflow_execution` for the bounded overview and server-issued
    `nextActions`, followed by `trace_get_digest` for phases, usage, critical
-   path, and evidence coverage.
+   path, and evidence coverage. Use the tracing hardening surfaces —
+   `trace_get_execution_graph`, `trace_get_ranked_anomalies`,
+   `trace_get_entity_slice`, `trace_follow_execution`, `trace_get_evidence`,
+   and `trace_sdlc_journey` (anchored by `sdlc_work_item`) — backed by OTLP
+   `/v1/logs`, BFF semantic spans, and the full journal window hull (`#5383`).
 3. While the run is active, drill down narrowly with `trace_search_spans`,
    `trace_get_span`, and
    `trace_get_logs`. Use returned cursors rather than requesting an unbounded
    trace.
-4. For a terminal or post-teardown run, allow the telemetry grace and use
+4. For a terminal or post-teardown run, allow the telemetry grace (`run-archive`
+   sweeps every **60s** with a **30s** telemetry grace, `#5377`, applying `v3`
+   `wfb_cuse_v1` redaction, `#5366`) and use
    `list_execution_evidence` -> `get_execution_evidence` -> one bounded
    `get_execution_evidence_part` or
    `query_execution_evidence_telemetry`. A stable evidence key, not a preview
@@ -383,44 +389,34 @@ turn-start line `[context] instance=… strategy=event_log
 readSessionEvents=visible roster=[…]` evidences the effective context strategy
 and tool roster.
 
-To see what code a run actually changed, call `list_code_checkpoints` for the
-programmatic equivalent of the run's Changes tab (one durable checkpoint per
-code-mutating tool call), then `get_checkpoint_diff` for a checkpoint's patch.
-Reach for these over the Changes UI when diagnosing headlessly or when you need
-the exact diff a single step produced.
+To inspect what code a run produced over MCP, use `list_code_versions` (and
+`lab_list_code_checkpoints` for lab sessions); per-tool execution checkpoints
+and patch diffs are UI/API surfaces (`list_code_checkpoints`,
+`get_checkpoint_diff`, `restore_checkpoint`, `continue_checkpoint`, and
+`resume_workflow_execution` are NOT registered by `workflow-mcp-server`).
 
 ## Code Checkpoints, Replay, and Promotion
 
-- A checkpoint is `durable` only once its commit is pushed to the in-cluster
-  checkpoint remote (`remoteStatus` `pushed`). Only durable checkpoints can be
-  restored.
-- `restore_checkpoint` is destructive: it hard-resets the target live sandbox's
-  workspace to the checkpoint's commit. Pass the intended `sandboxName`.
-- `continue_checkpoint` is the recovery path when the source execution is
-  terminal or its live host is gone. It creates or reuses an independently
-  runnable session, restores the durable ref once before the first turn, and
-  leaves the source execution read-only. Restore and later captures retain the
-  source execution ID as checkpoint-chain owner, so the restored SHA is the
-  next mutation's parent rather than a full-tree addition.
-- A recovery workspace is a detached source materialization and may have no
-  `.git`. Use checkpoint rows and `get_checkpoint_diff`, not `git status` or
-  `git diff`, as recovery authority. Runtime `.wfb-diff-git` bookkeeping is
-  excluded from captures. A recovery session is not an active DevelopmentRun:
-  never run `wfb-development` there, and leave preview synchronization,
-  verification, and submission to a later DevelopmentRun or delivery action.
-- `resume_workflow_execution` starts a NEW run, never mutating the source. For an
-  SW-graph run it forks from a node (`fromNodeId`, or the in-flight node when
-  omitted). For a dynamic-script run it is resume-after-edit: the source must be
-  terminal, the current (possibly edited) script re-runs, unchanged calls resolve
-  from the imported done-call journal, and only changed calls re-dispatch — use
-  it to fix a step and continue or to iterate a later step without paying for the
-  prefix. Read the returned new `executionId`.
-- `promote_run_to_pr` opens a REAL GitHub PR (or pushes a branch). With no
-  `artifactId` it promotes the single unpromoted code version, or returns the
-  version list when the choice is ambiguous; re-call with a chosen `artifactId`.
-  DevelopmentRun delivery uses `development_run_submit`, not this generic tool.
-- Checkpoint reads need `workflow:read`; restore, resume, and promote need
-  `workflow:execute`.
+- Registered Workflow MCP code/checkpoint/lifecycle tools are
+  `list_code_versions`, `promote_run_to_pr`, `lab_list_code_checkpoints`,
+  `restore_session_checkpoint`, `promote_session_checkpoint_to_pr`,
+  `rewind_session_context`, and `stop_workflow_execution`.
+- A checkpoint is `durable` only once pushed to the in-cluster checkpoint remote
+  (`remoteStatus: pushed`). Only durable checkpoints can be restored;
+  `restore_session_checkpoint` hard-resets the target session workspace to that
+  commit, and `rewind_session_context` rewinds session conversation context.
+- Generic dynamic-script resume-after-edit, per-tool execution checkpoints, and
+  terminal checkpoint continuations are UI/API surfaces (not MCP tools). Resume
+  starts a NEW run from a terminal source, replaying unchanged calls from the
+  done-call journal and re-dispatching only changed calls. A recovery workspace
+  is a detached tree that may lack `.git` (`.wfb-diff-git` is excluded) and is
+  never an active DevelopmentRun — use `development_run_handoff` /
+  `development_run_fork` inside previews.
+- `promote_run_to_pr` opens a real GitHub PR (or pushes a branch) for a run's
+  unpromoted code version (pass `artifactId` when ambiguous); lab sessions use
+  `promote_session_checkpoint_to_pr`, and DevelopmentRuns use
+  `development_run_submit`. Checkpoint reads need `workflow:read`; mutating
+  restore/promote/stop operations need `workflow:execute`.
 
 ## Verification
 
@@ -456,26 +452,6 @@ A workflow change is complete when:
 
 ## Canonical Sources
 
-- `docs/dynamic-script-authoring-guide.md`
-- `docs/dynamic-script-workflows.md`
-- `docs/workflow-mcp-server.md`
-- `docs/durable-session-runtime-contract.md`
-- `docs/workflow-lifecycle-termination.md`
-- `docs/goal-loop.md`
-- `docs/mcp-agent-workflows.md`
-- `docs/workflow-artifacts.md`
-- `docs/execution-evidence.md`
-- `docs/session-resource-metrics-and-kueue-admission.md`
-- `docs/harness-host.md`
-- `docs/context-strategy.md`
-- `services/shared/runtime-registry.json`
-- `services/shared/runtime_conformance/`
-- `scripts/runtime-conformance/`
-- `scripts/probes/orchestrator-roll-proof.sh`
-- `services/workflow-orchestrator/`
-- `services/workflow-mcp-server/`
-- `src/lib/server/application/`
-- `src/lib/server/lifecycle/`
-- `src/lib/server/agents/`
-- `src/lib/server/mcp-connections.ts`
-- `src/lib/server/goals/`
+- Docs: `docs/{dynamic-script-authoring-guide,dynamic-script-workflows,workflow-mcp-server,durable-session-runtime-contract,workflow-lifecycle-termination,goal-loop,mcp-agent-workflows,workflow-artifacts,execution-evidence,session-resource-metrics-and-kueue-admission,harness-host,context-strategy,provider-retry-capacity}.md`
+- Registry & conformance: `services/shared/runtime-registry.json`, `services/shared/runtime_conformance/`, `scripts/runtime-conformance/`, `scripts/probes/orchestrator-roll-proof.sh`
+- Services & server: `services/{workflow-orchestrator,workflow-mcp-server,dapr-mastra}/`, `src/lib/server/{application,lifecycle,agents,goals}/`, `src/lib/server/mcp-connections.ts`

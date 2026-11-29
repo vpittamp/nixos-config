@@ -72,7 +72,7 @@ only the Dapr sidecar stubbed:
 | Host service                 | Runtimes served                                                               |
 | ---------------------------- | ----------------------------------------------------------------------------- |
 | `services/dapr-agent-py`     | `dapr-agent-py`, `dapr-agent-py-local`, `cua-agent-py`, `cua-browser-agent-py` |
-| `services/cli-agent-py`      | `claude-code-cli`, `claude-code-cli-glm`, `codex-cli`, `kimi-code-cli`, `agy-cli` |
+| `services/cli-agent-py`      | `claude-code-cli`, `codex-cli`, `agy-cli` (`kimi-code-cli` and `claude-code-cli-glm` are retired) |
 | `services/browser-use-agent` | `browser-use-agent`                                                           |
 | `services/dapr-mastra` | `dapr-mastra`, `dapr-mastra-local`; Node runtime exercised by `tests/conformance/run.py` |
 
@@ -119,13 +119,19 @@ static/live verdict), then fails on:
    `<!-- runtime-conformance:end -->` differs from the rendered one
    (`--write-doc` rewrites it instead of failing). Never hand-edit the table.
 
-CI: `.github/workflows/pr-checks.yml` job `runtime-conformance-gate`
-(`needs: agent-runtime-tests`) downloads the `runtime-conformance-<service>`
-artifacts and runs the gate. It is a HARD gate: `ci-required` — the aggregator
-job the `main` merge queue requires alongside `hub/image-build` — fails unless
-every job it needs, this one included, succeeded. The `preview/gate` context is
-red by design on trust-root paths (`.github/workflows`, unmatched paths) and is
-advisory, not a gate failure.
+CI: `.github/workflows/pr-checks.yml` runs `mastra-runtime-tests` across 2
+shards (including Dapr `1.19.2-wfb.1` sidecar admission in
+`call-contract-dapr.ts`), `agent-runtime-tests` using isolated `setup-uv` `v3`
+caches plus `pytest-xdist` installed separately via
+`scripts/ci/xdist-requirements.txt` (keeping conformance runs serial and
+leaving protected `services/shared/factory-regression-pytest-requirements.lock`
+and `services/dapr-agent-py/uv.lock` untouched), and `runtime-conformance-gate`
+(`needs: agent-runtime-tests` + `mastra-runtime-tests`) which downloads the
+`runtime-conformance-<service>` artifacts and runs the gate. It is a HARD gate:
+`ci-required` — the aggregator job the `main` merge queue requires alongside
+`hub/image-build` — fails unless every job it needs, this one included,
+succeeded. The `preview/gate` context is red by design on trust-root paths
+(`.github/workflows`, unmatched paths) and is advisory, not a gate failure.
 
 ## Live Lane (dev)
 
@@ -138,9 +144,10 @@ for vocabulary and childInput acceptance).
 1. Launch one run per runtime with Workflow MCP `run_workflow_script` on the
    saved workflow `runtime-conformance-live` (args `{agent, label,
    holdSeconds}`). Resolve current saved proof agents by their immutable
-   runtime id; both `dapr-agent-py` variants must resolve to `harness`, while
-   `gvisor-cli-proof-{claude,codex,kimi,agy}` resolve to `per-session-pod`.
-   `holdSeconds` keeps the pod open while the runner probes it.
+   runtime id; `dapr-mastra*` and `dapr-agent-py*` variants resolve to
+   `harness`, while `gvisor-cli-proof-{claude,codex,agy}` resolve to
+   `per-session-pod`. `holdSeconds` keeps the pod open while the runner probes
+   it.
 2. Run ONE PROCESS PER EXERCISED RUNTIME, IN PARALLEL, each into its own
    scratch results file. Per-session hosts are reaped at terminal, so a serial
    runner arrives after the pod is gone.
@@ -202,6 +209,10 @@ Runtime "<id>" is not conformance-verified (services/shared/runtime-conformance-
   event is emitted.
 - `AGENT_RUNTIME_REJECT_LOSSY_SWAP` does not gate `error`; a `reject` (lossy
   swap with rejection enabled) still outranks it.
+- Model servability (`capabilities.modelServability`, `D93`, `#5379`, `#5382`,
+  `#5419`, `#5420`): each runtime declares explicit `served` vs `refused`
+  model coverage in the registry so incompatible model-to-runtime pairings are
+  classified deterministically at admission instead of failing mid-turn.
 
 ## Unreleased Runtime Image On Host Dev (`agentConfig.runtimeImageRef`)
 
@@ -247,8 +258,9 @@ every other agent runs on — pin it on one agent
 
 | Runtime | Override |
 | --- | --- |
-| `dapr-agent-py-local` | yes — lands on the sandbox-executor pod; the harness image is untouched |
-| `claude-code-cli`, `claude-code-cli-glm`, `codex-cli`, `kimi-code-cli`, `agy-cli` | yes — `cli-agent-py-sandbox` |
+| `dapr-mastra-local` | yes — `dapr-agent-py-sandbox` executor pod; the shared `dapr-mastra-harness` image is untouched |
+| `dapr-agent-py-local` | yes — `dapr-agent-py-sandbox` executor pod; the shared `dapr-agent-harness` image is untouched |
+| `claude-code-cli`, `codex-cli`, `agy-cli` | yes — `cli-agent-py-sandbox` |
 | `cua-agent-py`, `cua-browser-agent-py` | yes — `cua-agent-py-sandbox` (unexercised on dev) |
 | `dapr-mastra`, `dapr-agent-py` | NO — `imageRepository: null`: the loop is on the shared harness and the tools in the OpenShell shared workspace |
 | `browser-use-agent` | NO — warm-pool lane, not a per-session Kueue host |
@@ -297,21 +309,21 @@ per-session host is built".
 5. Remove `runtimeImageRef` (or the canary) when done. Promotion still goes
    through the release pins — this is a test lane, never a delivery path.
 
-## Historical sample (2026-09-02)
+## Active Runtime Summary (10 runtimes: 9 verified, 1 unverified)
 
-Verified: `dapr-agent-py`, `dapr-agent-py-local`, `cua-agent-py`,
-`cua-browser-agent-py`, `claude-code-cli`, `codex-cli`, `kimi-code-cli`,
-`agy-cli`.
+Verified (9): `dapr-mastra`, `dapr-mastra-local`, `dapr-agent-py`,
+`dapr-agent-py-local`, `cua-agent-py`, `cua-browser-agent-py`,
+`claude-code-cli`, `codex-cli`, `agy-cli`. (`kimi-code-cli` and
+`claude-code-cli-glm` are retired.)
 
-Unverified, with cause:
+Unverified (1), with cause:
 
 | Runtime                                | Why                                                                                              |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `claude-code-cli-glm`                  | live SKIPPED: linked credential unavailable                                                       |
 | `browser-use-agent`                    | static FAIL: not auto-turn; violates §2 top-level `maxIterations` (`input.child_input_accepted`) and §5 `includeOutput` (`lifecycle.include_output_terminal_only`) |
 
-Re-read the generated table in the contract doc for the live value; the list
-above is the state as of 2026-09-02.
+Always re-read the generated `## Current runtimes` table in
+`docs/durable-session-runtime-contract.md` for live truth.
 
 ## Add A New Runtime
 

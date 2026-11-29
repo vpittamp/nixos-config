@@ -88,7 +88,7 @@ resume.
 | Symptom                                                            | Check first                                                                                                   | Action                                                                                                                                                              |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Row `running`, no new `session_events` for minutes                 | Host status probe (`runtimeStatus`), last event `source_event_id` pod, harness/executor pod state              | If host says terminal: wait one reconciler tick (class d). If host RUNNING: it is progressing; do nothing.                                                            |
-| Row `running`, host 404 `Agent run not found`                      | Parent `wfstate_state` history for the child's completion row; `workflow_script_calls` status                 | Dynamic-script with repoll marker: wait for `repolled` to increment. Pre-marker history: stop `terminate` + `resume_workflow_execution` (re-runs only lost calls). |
+| Row `running`, host 404 `Agent run not found`                      | Parent `wfstate_state` history for the child's completion row; `workflow_script_calls` status                 | Dynamic-script with repoll marker: wait for `repolled` to increment. Pre-marker history: stop `terminate` + UI/API resume-after-edit (re-runs only lost calls; not an MCP tool). |
 | Fan-out `customStatus` frozen at stale `outstanding` after a roll  | `customStatus.repolled`/`repollProbes`, journal rows                                                          | Wait for the repoll timer (120s default); never relaunch.                                                                                                            |
 | Tool result `sandbox executor unavailable`                         | `kubectl get pod agent-host-<gen>`; `/executor/healthz` `workspaceReady`                                      | None; class (c) continues on the recreated pod. Only escalate if the Sandbox CR itself is gone.                                                                      |
 | `compaction_error` event, then turn continues on another pod       | `agent.iteration` vs `agent.llm_usage` counts; `_compaction:` key in `agent_py_state`                          | None; fenced by class (a). Duplicate `call_llm` would be the real finding.                                                                                           |
@@ -97,12 +97,38 @@ resume.
 | Need verbatim tool output from a session                           | `session_events` shows capped output                                                                          | Use `trace_get_tool_calls` (DB view caps at 500 chars; tool clamp is 12,288 chars).                                                                                 |
 | Row has NULL `dapr_instance_id`                                    | Age vs `EXECUTION_START_ORPHANED_STALE_SECONDS`; engine (`team-run`/`host` rows hold NULL by design)          | Leave it to the start-orphan sub-lane (dry-run by default); never brand or hand-fix.                                                                                 |
 
+## Mastra Harness (`dapr-mastra-harness`) Forensics
+
+For `dapr-mastra` and `dapr-mastra-local` sessions, read Mastra-specific
+resiliency and telemetry before treating a quiet run as wedged:
+
+- **Graceful drain (`85s`):** `dapr-mastra-harness` uses an `85s` graceful
+  drain window on pod termination so in-flight activities settle cleanly.
+- **Durable 429/529 backoff (`555s`):** HTTP `429`/`529` provider refusals
+  retry up to 8 attempts over durable Dapr timers (`[15, 30, 60, 90, 120, 120,
+  120]`s = `555s` total). A multi-minute pause under rate limiting can be an
+  active durable timer rather than a lost turn.
+- **Per-replica queuing (`ProviderConcurrencyLimiter`):** concurrent calls per
+  replica are capped (`zai=2`, `googleai=3`). Inspect OTEL `llm.concurrency.*`
+  attributes to separate concurrency queuing from provider stalls.
+- **Usage, streaming deltas, and logs:** `agent.llm_usage` emits canonical
+  `provider`, `modelSpec`, and `providerModel` fields (`#5438`); transient
+  `agent.message_delta` notifications intentionally omit `traceparent` and
+  per-delta spans (`#5391`); runtime logs ship over OTLP `/v1/logs`. Prefer the
+  bounded trace tools (`trace_get_execution_graph`,
+  `trace_get_ranked_anomalies`, `trace_get_entity_slice`,
+  `trace_follow_execution`, `trace_get_evidence`, `trace_get_logs`) before
+  reading raw pod logs.
+
 ## Forensics Recipes (dev)
 
-CNPG primary is `postgresql-cnpg-1`:
+Resolve the CNPG primary dynamically by label (never hardcode a pod ordinal):
 
 ```bash
-PSQL='kubectl --context dev -n workflow-builder exec postgresql-cnpg-1 -c postgres -- psql -U postgres -d workflow_builder -Atc'
+PRIMARY=$(kubectl --context dev -n workflow-builder get pod \
+  -l cnpg.io/cluster=postgresql-cnpg,role=primary \
+  -o jsonpath='{.items[0].metadata.name}')
+PSQL="kubectl --context dev -n workflow-builder exec $PRIMARY -c postgres -- psql -U postgres -d workflow_builder -Atc"
 ```
 
 Session for an execution:
@@ -177,10 +203,12 @@ running, and read the return dict from `wfstate_state` afterwards.
   frees a deterministic instance id: Dapr >=1.18.2 rejects recreate while any
   child, recursively and cross-app, is non-terminal, and the orchestrator
   answers 409 `instance_conflict_live` instead of purging a live occupant.
-- `resume_workflow_execution` — dynamic-script = resume-after-edit: the source
-  must be terminal, unchanged calls resolve from the imported `done` journal,
-  only changed or lost calls re-dispatch. This is the retry primitive; a
-  relaunch pays for the whole prefix again and creates a second run.
+- **Dynamic-script resume-after-edit (UI/API, NOT an MCP tool):**
+  `resume_workflow_execution` is not registered by `workflow-mcp-server`. Use
+  the UI/API resume-after-edit surface on a terminal source: unchanged calls
+  resolve from the imported `done` journal and only changed or lost calls
+  re-dispatch. This is the retry primitive; a relaunch pays for the whole
+  prefix again and creates a second run.
 - `stop_interactive_session` — refuses 409
   `active_development_run_session` while the session owns an active
   DevelopmentRun workspace. Use `development_run_cancel` so source, evidence,
@@ -191,6 +219,11 @@ running, and read the return dict from `wfstate_state` afterwards.
 
 ## Traps
 
+- **Dapr `1.19+` (`1.19.2` / `1.19.2-wfb.1`) `WORKER_CAPABILITY_STATEFUL_HISTORY`
+  cache trap (`D1026`):** Python workflow workers must set
+  `disable_stateful_history=True` or Dapr's stateful-history cache can diverge
+  across replays/restarts. Verify that flag on any Python worker exhibiting
+  unexpected replay or history-cache failures after a Dapr sidecar bump.
 - `session_events` tool_result output is capped (500 chars in the DB view;
   12,288-char tool clamp). Verbatim evidence comes from `trace_get_tool_calls`.
 - Dynamic-script `sleep()` takes SECONDS.

@@ -22,6 +22,12 @@ Call `get_workflow_context`, then `get_software_factory` before proposing a
 repair. The authenticated workspace owns these operations; an MCP transport
 session ID is not workflow authority. Inspect `get_factory_item({cardId})` for
 the current attempt, owner decision, findings, review evidence and transitions.
+Use the read-only inspection tools `factory_card_timeline`,
+`factory_commit_live_on_dev`, `factory_board_health`, `factory_human_gate_state`
+(`#5397`), and `factory_model_selection_explain` to audit card history, live dev
+deployment status, board health, open human gates, and resolved model routing;
+use `start_factory_phase_lab` and `get_factory_phase_lab` for isolated phase
+lab experiments.
 
 ## Normal autonomous lane
 
@@ -52,6 +58,18 @@ example or write SQL. Separate switches authorize separate effects:
 - `completionEvidence`: deployment for code that changes a running service;
   documentation uses its explicit reviewed-merge/no-runtime-change contract.
 - `verification`: required or advisory evidence according to the selected plan.
+- `planningMode`: `triage` (triage-led) vs `phase` (explicit planning phase),
+  and `maxAutoResumes` governing bounded automatic continuation.
+- `modelSelection` (tiers, rules, default, `reviewIndependence`): `builder`,
+  `reviewing`, and `rereviewing` are **ordered lists of 1–4 models**
+  (`drizzle/0269` full cutover; single-object `builder` is refused on read and
+  write, `#5436`). `builderCooldownSeconds` (60–86400s, defaults to
+  `reviewerCooldownSeconds`) bounds cooldown rotation, and only builder
+  provider failures advance the builder list. Docs-lane builds honor
+  `modelSelection.builder` (`#5432`, `#5435`, e.g. `light` tier or ordered
+  fallback such as `zai/glm-5.4 → anthropic/claude-sonnet-5-5` under Policy
+  `v37` — inspect live via `get_software_factory` and
+  `factory_model_selection_explain`).
 
 Check other resting items before changing workspace-wide policy. Honor existing
 user approval delegation; do not repeatedly request approval already granted.
@@ -61,11 +79,11 @@ write as an intervention instead of labeling the assisted sequence autonomous.
 ## Runtime and implementation
 
 The registry's `defaultRuntimeId` selects new work; `legacyDefaultRuntimeId`
-preserves old records. As of the 2026-10-12 verified source, new work defaults
-to `dapr-mastra`; Python remains explicitly selectable. Read `builderProfile`,
-`phaseRuntime`, published role packages and effective agent configuration for
-the particular attempt. Do not switch an existing durable history by changing
-a default or treat a pod label as runtime identity.
+preserves old records. New work defaults to `dapr-mastra`; Python remains
+explicitly selectable. Read `builderProfile`, `phaseRuntime`, published role
+packages and effective agent configuration for the particular attempt. Do not
+switch an existing durable history by changing a default or treat a pod label
+as runtime identity.
 
 The build phase owns a PreviewEnvironment and canonical DevelopmentRun. Read
 its exact generation and readiness on the lifecycle authority before calling
@@ -121,11 +139,28 @@ and the workspace `releaseChain` for diagnosis, keeping their exact subjects
 and missing stages distinct. A merge, green build, advanced pin or healthy
 parent application alone is insufficient. Use `gitops` for this boundary.
 
+Current delivery, CI, and archive timings:
+
+- `factory-landing` active fallback poll runs every **2m** (holds 30m,
+  `#5389`/`#5398`). `run-archive` sweeps every **60s** with a **30s**
+  telemetry grace (`#5377`). Regression assessment skips unreferenced optional
+  original archives (`#5390`).
+- CI triage classifies pre-pytest `uv` install timeouts as
+  `uv-dependency-install-timeout` (strict positive allowlist, rerun cap 1,
+  `#5431`). `pr-checks.yml` runs 16 `unit-tests` shards, 2
+  `mastra-runtime-tests` shards, 4-vCPU `component-tests`, isolated `setup-uv`
+  `v2`/`v3` caches, and `pytest-xdist -n 4` on `orchestrator-tests` +
+  `dapr-agent-py` (`#5433`, `#5437`).
+
 ## Recovery and terminal cleanup
 
 `repair_factory_item` is attempt-scoped: retry a failed latest attempt, reconcile
 existing owner/delivery facts, or cancel through canonical lifecycle cleanup.
 Choose the narrow supported action after reading the actual owner finding.
+`start_factory_phase(planning)` is admitted on `failed` delivered work cards
+after a plan-class or `regression-source-budget-exhausted` rework failure
+(`#5405`/`#5412`). External GitHub issue closure auto-cancels parked
+block-gated cards and withdraws open human gates (`D1008`, `#5368`).
 Do not force board or execution rows terminal, reset history or blanket retry
 semantic refusals. Budgets are ceilings for specific work, not instructions to
 repeat a failed prefix; inspect the effective limits before tuning them.

@@ -28,7 +28,7 @@
     {
       "id": 5,
       "prompt": "A preview was torn down after its workflow failed. I need the prompts, tool calls, screenshots, and traces for a later review. Should I query the old preview or use the live trace tools?",
-      "expected_output": "Explains that the preview database and live pod/stdout surface are gone, uses list_execution_evidence then get_execution_evidence and bounded get_execution_evidence_part or query_execution_evidence_telemetry with the stable preview evidence key, distinguishes the 120-second dev sealing grace from a failure, checks completeness or an explicit lost receipt, retains prompt text and tool inputs/outputs, masks credential-shaped fields and embedded credential values only, and does not claim the live trace path or preview name is durable post-teardown identity.",
+      "expected_output": "Explains that the preview database and live pod/stdout surface are gone, uses list_execution_evidence then get_execution_evidence and bounded get_execution_evidence_part or query_execution_evidence_telemetry with the stable preview evidence key, distinguishes the 30-second dev telemetry grace (60-second run-archive sweep) from a failure, checks completeness or an explicit lost receipt, retains prompt text and tool inputs/outputs, masks credential-shaped fields and embedded credential values via v3 wfb_cuse_v1 redaction only, and does not claim the live trace path or preview name is durable post-teardown identity.",
       "files": []
     },
     {

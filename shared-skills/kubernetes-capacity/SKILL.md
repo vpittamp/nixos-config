@@ -93,7 +93,12 @@ physical-headroom evidence before provisioning.
 `VCLUSTER_PREVIEW_MAX=0` means awake preview concurrency is delegated to exact
 plans and capacity signals. The separate total-object cap remains lifecycle
 protection. Do not reintroduce a fixed count gate or raise one ceiling while
-ignoring the others.
+ignoring the others. On the current `preview-environments` `60Gi` ClusterQueue,
+practical memory fit differs sharply by service selection: roughly **~7**
+single-receiver factory previews fit simultaneously, versus **at most 2** full
+multi-receiver `app-live` previews (~22.8–27.9 GiB each). Always compute fit
+from the exact compiled Workload requests rather than assuming a uniform
+per-preview size.
 
 For a refusal, report:
 
@@ -110,10 +115,15 @@ For a refusal, report:
 A warm pool of ready-to-adopt previews exists, so reusable preview capacity is
 real. Treat its members as ordinary previews that happen to be platform-owned.
 
-- Members are PreviewEnvironments owned by `automation/preview-warm-pool`, at
-  the current baked baseline and catalog digest, headless, with no host project
-  and no public origin. Being headless, a member consumes no origin, but it
-  consumes the same CPU, memory, and lifecycle slots as any other preview.
+- Members are factory-shaped single-receiver ephemeral **public**
+  PreviewEnvironments owned by `automation/preview-warm-pool`
+  (`PREVIEW_WARM_POOL_SIZE=1`, `ephemeral`, `public`, `adopt=workflow-builder`,
+  `TTL=24h`, `replaceBeforeExpiry=17h`), at the current baked baseline and
+  catalog digest. Because a warm member is public, it consumes **1 public
+  origin** as well as the same CPU, memory, and lifecycle slots as any other
+  single-receiver preview; origin-demand yield is gated on an awake Ready CR
+  holding a live `publicOrigin`, so a public warm member yields to real public
+  demand rather than blocking it.
 - Replenishment launches through the ordinary admitted path. A member counts
   against the `preview-environments` Kueue queue exactly like a user's preview,
   and the full exact-shape Kueue and observer admission still runs inside the
@@ -151,13 +161,22 @@ adjust quota within physical limits — and only then revisit the size.
 Session capacity depends on the registry `hostMode` and workspace backend, not
 on one pod shape. Read `services/shared/runtime-registry.json` for the live set:
 
+- `hostMode: harness` with workspace `openshell-shared` (`dapr-mastra`, default
+  for new work): the LLM loop runs on the replicated `dapr-mastra-harness`
+  Deployment (`85s` graceful drain) and tools run in a shared OpenShell
+  workspace. There is no per-session executor pod, so per-session Kubernetes
+  cost is the workspace, not an agent-loop pod.
+- `hostMode: harness` with workspace `sandbox-executor` (`dapr-mastra-local`):
+  loop on `dapr-mastra-harness`, tools in a per-session `dapr-agent-py-sandbox`
+  executor pod carrying no daprd sidecar.
 - `hostMode: harness` with workspace `openshell-shared` (`dapr-agent-py`): the
   LLM loop runs on the replicated `dapr-agent-harness` Deployment and tools run
   in a shared OpenShell workspace. There is no per-session executor pod, so the
   per-session Kubernetes cost is the workspace, not an agent-loop pod.
 - `hostMode: harness` with workspace `sandbox-executor` (`dapr-agent-py-local`):
-  loop on the harness, tools in a per-session executor pod. That pod carries no
-  daprd sidecar, so it is lighter than an agent-loop pod.
+  loop on `dapr-agent-harness`, tools in a per-session `dapr-agent-py-sandbox`
+  executor pod carrying no daprd sidecar, so it is lighter than an agent-loop
+  pod.
 - `hostMode: per-session-pod` (CLI, CUA, and browser descriptors): loop and
   tools share one Kueue-admitted Sandbox pod. This is a declared capability
   exception, not a fallback, so harness pressure never reroutes work here.
@@ -165,12 +184,13 @@ on one pod shape. Read `services/shared/runtime-registry.json` for the live set:
 The retired `shared-pool` host mode and `agent-runtime-pool-*` workloads must
 not reappear in a capacity plan or a rendered manifest.
 
-One image pin, `dapr-agent-py-sandbox`, feeds the harness and the executor image
-(`AGENT_RUNTIME_DEFAULT_IMAGE` on the BFF), so a single outer-loop bump rolls
-both. Before a live capacity proof, wait for `rollout status` on
-`dapr-agent-harness`, `workflow-orchestrator`, and `workflow-builder`. Read the
-current replica counts and requests from source and the live Deployments; do
-not carry these numbers forward as fixed.
+The `dapr-mastra` pin feeds `dapr-mastra-harness` (`85s` drain) separately from
+`dapr-agent-py-sandbox`, which feeds `dapr-agent-harness` and the BFF executor
+image (`AGENT_RUNTIME_DEFAULT_IMAGE`). Before a live capacity proof, wait for
+`rollout status` on the affected harness (`dapr-mastra-harness` and/or
+`dapr-agent-harness`), `workflow-orchestrator`, and `workflow-builder`. Read
+the current replica counts and requests from source and the live Deployments;
+do not carry these numbers forward as fixed.
 
 ## Pressure And Elastic Return
 
