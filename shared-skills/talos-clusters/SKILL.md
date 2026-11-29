@@ -1,6 +1,6 @@
 ---
 name: talos-clusters
-description: "Operate PittampalliOrg Talos and Hetzner cluster infrastructure. Use for Talos node provisioning, dev worker resize, machine configuration, Kubernetes or Talos upgrades, HCloud failures, capacity validation, and node-level recovery. Use cluster-desired-state for a full hub/dev/ryzen rebuild and gitops for application reconciliation after the nodes are healthy."
+description: "Operate PittampalliOrg Talos and Hetzner cluster infrastructure. Use for Talos node provisioning, dev worker resize, machine configuration, Kubernetes or Talos upgrades, HCloud failures, capacity validation, and node-level recovery. Use cluster-desired-state for a full hub/dev rebuild and gitops for application reconciliation after the nodes are healthy."
 ---
 
 # Talos Clusters
@@ -31,7 +31,6 @@ Crossplane claims and compositions are retired and are not a control surface.
 | Recreate dev from scratch          | `cluster-desired-state` and `deployment/scripts/talos-hetzner/recreate-dev.sh`                           |
 | Provision or replace dev nodes     | `deployment/scripts/talos-hetzner/provision-spoke.sh`                                                    |
 | Install dev bootstrap dependencies | `deployment/scripts/talos-hetzner/bootstrap-spoke-deps.sh`                                               |
-| Recreate ryzen Talos-in-Docker     | `cluster-desired-state` and `deployment/scripts/bootstrap-spoke-cluster.sh`                              |
 | Recreate or repair hub machines    | `cluster-desired-state`, `deployment/scripts/recreate-hub.sh`, and the `talos-cluster` repo              |
 | Resize worker capacity             | Modify the imperative provisioner inputs and regenerate; do not patch a retired claim                    |
 | Upgrade Kubernetes only            | Use a Talos-supported in-place Kubernetes upgrade after health and etcd backup checks                     |
@@ -134,14 +133,12 @@ verification gate and confirm the target agent/Application view converges.
 - Do not mix Talos ISO replacement with an in-place Kubernetes upgrade.
 - Do not expose generated kubeconfig, talosconfig, machine secrets, or HCloud
   credentials in logs or commits.
-- Do not use ryzen when the requested target is dev.
 - Treat live patches as diagnostics; encode durable fixes in source.
 
 ## Canonical Sources
 
 - `PittampalliOrg/stacks/deployment/scripts/talos-hetzner/`
 - `PittampalliOrg/stacks/deployment/scripts/{cluster-readiness.sh,cluster-health-check.sh}`
-- `PittampalliOrg/stacks/deployment/scripts/bootstrap-spoke-cluster.sh`
 - `PittampalliOrg/stacks/deployment/scripts/recreate-hub.sh`
 - `PittampalliOrg/talos-cluster/scripts/`
 - `PittampalliOrg/talos-cluster/patches/`

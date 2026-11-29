@@ -33,13 +33,20 @@ follows is the delivery view.
 2. **Built?** `hub/image-build` on the merge SHA, then the PipelineRun. No run at
    all points at webhook loss (below), not at a build failure.
 3. **Failed?** `hub/build-<image>` / `hub/build-dev-images` on the commit.
-4. **Pinned?** Did the push lane write the pin to `stacks/main`? A merge-queue
-   run builds the image but **never writes release pins** — only a push-lane run
-   proves the push arrived.
+4. **Verified & pinned?** Push-lane runs end at Chains-signed GHCR images (a
+   merge-queue run builds the image but never triggers a release). Confirm
+   `hub/release-verifier` (ns `release-verifier`) verified the image with
+   Conforma, wrote its VSA, and opened/updated `automation/artifact-release` on
+   `stacks`; `hub/release-review` posted `release-verify` (App `5958359`);
+   `artifact-authority-source-review` posted `pr-reviewer/verified`; and
+   `merge-artifact-publication.yml` merged the PR once `Stacks CI Required` and
+   `PR Reviewer Binding` passed.
 5. **Promoted?** Hydrator status, Promoter CRs/PRs, current `env/spokes-dev`.
-6. **Synced?** Target Application source/revision/health, and
-   `.status.operationState.message` — a failing sync hook parks the entire app
-   sync while it reads `OutOfSync` + `Healthy`, which looks benign.
+6. **Synced & admitted?** Target Application source/revision/health,
+   `.status.operationState.message` (a failing sync hook parks the entire app
+   sync while it reads `OutOfSync` + `Healthy`), and dev Kyverno admission
+   (`ImageValidatingPolicy/hub-release-enforce` and `hub-release-vsa` deny
+   unsigned or VSA-missing pods at admission).
 7. **Pinned pointer?** If the change is under the preview platform, see
    *dev-preview-platform Pointer* — that app is pinned to an exact SHA and will
    report `Synced`/`Healthy` on old content.

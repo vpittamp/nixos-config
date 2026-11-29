@@ -1,4 +1,4 @@
-# Regression acceptance: operator rules learned on dev (2026-10-28/29)
+# Regression acceptance: operator rules on dev
 
 Use `get_factory_regression_authority(cardId)` then `accept_factory_regression` with the
 snapshot's exact `revision`, `sourceRequestSha256`, `rootOriginInventorySha256`,
@@ -21,26 +21,57 @@ authority before resending; never resend a changed request under the same key.
 
 ## Shape rules (each was a real refusal)
 
-- At most 32 cases + preservationCases, summed over all obligations. caseId ≤32 chars.
-- D298: every controlPath needs ≥1 cause case AND ≥1 preservation case selecting it.
-- A not-required `reason` is ≤400 characters.
+- At most 32 cases + preservationCases, summed over all obligations. `caseId` ≤32 chars.
+- D298: for vitest, every `controlPath` must be selected by a cause case and by a preservation case
+  **when the obligation has a preservation role** (an empty `preservationCases` array is allowed).
+  Pytest may include unselected support controls such as `conftest.py`; unittest uses native test IDs
+  rather than path prefixes. Do not apply vitest's per-control selection rule to those recipes.
+- Committed manifest v2 schema (`FactoryRegressionCommittedManifest`): inside `decision.obligations[i]`,
+  valid keys are `id`, `criterionId`, `target` (never `"claim"`, which fails
+  `regression-committed-manifest-invalid: Unrecognized key: "claim"`). In `stacks`, prefer
+  `python3 scripts/gitops/write_regression_manifest.py` so SHA-256 filenames and bounds match.
+- A `not-required` `reason` is ≤400 characters and must be substantive (contentless waivers fail D820).
 - Control paths are REPO-ROOT relative for EVERY recipe. `pytest-9.1.1-sandbox-execution-api/v1`
   also takes repo-root controls (`services/sandbox-execution-api/...`); it only adds that
   service's import root. Since D397 (#4142), acceptance refuses a control that is neither a
-  planned changePath nor present at the baseline. `src/routes/x.test.ts` for a
-  function-router test resolves to nothing and fails at review with
-  "regression candidate controls are missing/duplicated" (D397).
+  planned changePath nor present at the baseline.
 - `vitest-4.1.2-structured/v1` runs with `config:false` on the ROOT node graph. A test that
-  imports a package installed only in a service's package.json (e.g. fastify for
-  function-router routes) cannot be collected. Use a root-collectable control, or cite the CI
-  job that runs it.
+  imports a package installed only in a service's `package.json` cannot be collected. Use a
+  root-collectable control, or cite the CI job that runs it.
 - `pytest-9.0.3-structured/v1` has no service import root. Orchestrator tests work because
-  `services/workflow-orchestrator/tests/conftest.py` inserts its own paths; dapr-agent-py
+  `services/workflow-orchestrator/tests/conftest.py` inserts its own paths; `dapr-agent-py`
   `from src...` tests do not collect.
-- `regression-invocation-custody-unknown`: reconcile the card (repair_factory_item reconcile)
-  before accepting.
-- Budgets: the default ceilings are sourceAdvances 3 / environmentRetries 2. Raise them via
-  `budgetCeilings` only when spent ≥ ceiling (`regression-approval-budget-below-spent`).
+- `regression-invocation-custody-unknown`: reconcile the card (`repair_factory_item reconcile`)
+  before accepting; if a host OpenShell invocation lost its ack, import the native ack before
+  `admit_factory_regression_profile_recovery`.
+- A card stalled on review: read its OWNER REASON (`factory_card_timeline`), never GitHub's
+  `pr-reviewer/binding` text (`awaiting-regression-acceptance` looks like "awaiting reviewer").
+- Risk tiers (D625, wfb #4355): required for factory-built work items and behavior/service/
+  container-build/`CLAUDE.md`/`AGENTS.md` paths; advisory (delegated `not-required`) for docs,
+  tests, and CI workflows.
+- Budgets: default ceilings are `sourceAdvances: 6` / `environmentRetries: 2` (D643/D659). Raise
+  via `budgetCeilings` only when spent ≥ ceiling (`regression-approval-budget-below-spent`).
+
+## R1 CI-gated regression proof and Two-Key Procedure
+
+- `.github/workflows/factory-regression-proof.yml` (`pull_request_target` + `merge_group` checking
+  out `github.workflow_sha` on `arc-wfb-pr` runners) runs `node scripts/factory-regression-ci.mjs --enforce`
+  and is a required check (`factory-regression-proof`, App `15368`) on `workflow-builder` `main`
+  (ruleset `21820326`).
+- Factory builds automatically materialize the approved plan's `FactoryRegressionDecision` at
+  `.factory/regressions/<64-hex-sha256>.json`. Direct PRs commit that file via
+  `node scripts/compute-regression-manifest-path.mjs <file>` (exact JSON bytes, no trailing newline)
+  for `factory-policy:regressionCommitted` auto-acceptance.
+- **Two-Key Procedure (`D-L181`):** any PR modifying `FACTORY_REGRESSION_CI_PROTECTED_FILES`
+  (`scripts/factory-regression-ci.mjs`, `.github/workflows/factory-regression-proof.yml`,
+  `services/shared/factory-regression-{vitest-runner.mjs,pytest-runner.py}`,
+  `src/lib/domain/factory-regression-ci.ts`,
+  `src/lib/server/application/adapters/github-factory-regression-ci-proof.ts`) cannot self-certify
+  via CI and requires explicit operator `accept_factory_regression` plus host OpenShell
+  `RegressionProof` execution.
+- **Baseline-safe authoring (`D668`/`D679a`):** cause cases on baseline must fail by `AssertionError`,
+  never module-load or `TypeError`. Never top-level statically import a newly created module or
+  export in a cause-only test file; use dynamic `await import(...).catch(() => ({}))` inside the test.
 
 ## Proving a decision before accepting
 

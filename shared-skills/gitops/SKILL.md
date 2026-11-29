@@ -1,14 +1,14 @@
 ---
 name: gitops
-description: "Operate PittampalliOrg/stacks delivery and recovery, with dev as the default shared target. Use for ArgoCD or argocd-agent health, Source Hydrator and GitOps Promoter, hub Tekton builds, the artifact release lane (publisher/reviewer/merger, atomic cohorts, stall alarm), build admission epochs, release and runtime image pins, generated overlays, deployment inventory, secrets, Tailscale exposure, Dapr workload readiness, Workflow MCP deployment/auth wiring, and live rollout proof. Use kubernetes-capacity for shared capacity policy, preview-environments for PreviewEnvironment lifecycles, platform-monitoring for the signal pipeline, notification kinds, and Drasi/CDC health, cluster-desired-state for full cluster recreation, and software-factory for the Delivery Board issue-to-merged-PR lane."
+description: "Operate PittampalliOrg/stacks delivery and recovery, with dev as the default shared target. Use for ArgoCD or argocd-agent health, Source Hydrator and GitOps Promoter, hub Tekton builds (git-pinned Tasks, Tekton Chains v0.29.0), the Option B artifact release lane (release-verifier VSA, release-review release-verify, exact-head merger, automatic code re-pin, dev Kyverno VSA enforcement), release and runtime image pins, generated overlays, deployment inventory, secrets, Tailscale exposure, Dapr workload readiness, Workflow MCP deployment/auth wiring, and live rollout proof. Use kubernetes-capacity for shared capacity policy, preview-environments for PreviewEnvironment lifecycles, platform-monitoring for the signal pipeline, notification kinds, and Drasi/CDC health, cluster-desired-state for full cluster recreation, and software-factory for the Delivery Board issue-to-merged-PR lane."
 ---
 
 # GitOps
 
-Hub owns management and delivery; dev is the shared workload and verification
-target. Ryzen is retired and is not an active delivery lane. Historical source
-profiles are not permission to resume it. Scope any destructive Hub recovery to
-the user's explicit task and current operational authorization.
+Hub owns management and delivery; `dev` is the sole active workload and
+verification spoke (the `ryzen` spoke was decommissioned 2026-11-26). Scope any
+destructive Hub recovery to the user's explicit task and current operational
+authorization.
 
 ## Authority And Worktrees
 
@@ -32,11 +32,10 @@ into skill text. Discover them from source and the target cluster.
 
 ## Delivery Model
 
-| Target  | Source and writer                                                                                   | Reconciliation                                                             |
-| ------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `dev`   | App merge to GitHub; hub Tekton builds GHCR and updates release metadata plus generated dev overlay | Source Hydrator -> GitOps Promoter -> `env/spokes-dev` -> managed dev agent |
-| `hub`   | `stacks/main` dry source and generated hub state                                                    | Source Hydrator -> Promoter -> `env/hub` -> hub ArgoCD                      |
-| `ryzen` (retired) | Historical profile only | No active factory delivery or verification target |
+| Target  | Source and writer                                                                                     | Reconciliation                                                             |
+| ------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `dev`   | App merge to GitHub; hub Tekton builds signed GHCR images; `release-verifier` opens release-pin PRs   | Source Hydrator -> GitOps Promoter -> `env/spokes-dev` -> managed dev agent |
+| `hub`   | `stacks/main` dry source and generated hub state                                                      | Source Hydrator -> Promoter -> `env/hub` -> hub ArgoCD                      |
 
 The hub is the build and fleet-observation plane. Reconciliation operations run
 on the target's local ArgoCD under argocd-agent. A hub status mirror may not
@@ -99,10 +98,20 @@ lane resolves an existing image before it builds.
     API-server CEL compilation and wedges the Argo sync. **`kubectl apply
     --dry-run=server` is the authority** — a Go native-CEL unit test passes on the
     broken form because it binds `variables` as `cel.DynType`.
-- **Measured end to end.** A PR whose head was already built merges to live on
-  dev in **~3.5 min** (queue build ~30 s via `reuse-tree`, push lane
-  `reuse-exact`, then pin -> sync -> rollout). A cold build adds **~5.5 min**.
-  Build lanes carry `retries: 1`; failed PipelineRuns are kept **7 days**.
+- **Git-pinned Tasks, Chains provenance, and no release build cache.** Release
+  and preview Pipelines fetch Tekton Tasks via `resolver: git` pinned to a
+  first-parent `stacks` `main` SHA (`has_cache=False`, no shared registry build
+  cache on release lanes). Tekton Chains v0.29.0 signs PipelineRuns only
+  (`artifacts.pipelinerun.storage: oci`, `enable-deep-inspection: "true"`,
+  `artifacts.taskrun.storage: ""`, `artifacts.oci.storage: ""`) using the
+  rotated x509 key from the dedicated `tekton-chains-signer` 1Password vault
+  (`TEKTON-CHAINS-SIGNER-X509`, namespaced `SecretStore/chains-signer`).
+- **Measured end to end (post-Option B / `F1` / `stacks#18836`).** Real
+  workflow-builder merges land live on `dev` at **p50 ~13.5 min / p90 ~14.7 min**
+  (build or reuse -> Chains sign -> `release-verifier` VSA + PR -> `release-verify`
+  + `stacks-ci-required` -> `merge-artifact-publication` -> Source Hydrator ->
+  Promoter -> dev ArgoCD). Build lanes carry `retries: 1`; failed PipelineRuns
+  are kept **7 days**; Tekton Results keeps **45 days** of history.
 
 ## Protected source landing and factory automation
 
@@ -200,69 +209,46 @@ timeout.
   of `main`, never by hand-merging.** Never hand-edit a generated image-pin
   ConfigMap or kustomization.
 
-## Artifact Release Lane
+## Artifact Release Lane (Option B)
 
-Release candidates are reconciled from **Tekton Results archive evidence**, not
-from a build's say-so. Three actors, each with its own authority:
+Release authority uses **Conforma (`ec`) verification + SLSA VSA + dev Kyverno
+enforcement**. The legacy admission epoch (`factory-build-epoch`,
+`declare/probe/activate`), `artifact-publisher-observer`, legacy
+`deploy/artifact-authority`, and `review-artifact-publication.yml` are retired.
 
-| Actor    | Where                                                                 | Does                                                       |
-| -------- | --------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Publisher | hub Deployment `artifact-publisher-observer`, ns `tekton-results`    | `artifact_release_host.py publish --interval 30`; opens the release PR |
-| Reviewer | `.github/workflows/review-artifact-publication.yml`                   | independently re-derives the publication and attests it     |
-| Merger   | `.github/workflows/merge-artifact-publication.yml`                    | merges the attested PR                                      |
+| Actor | Where | Does |
+| --- | --- | --- |
+| Release Verifier | hub Deployment `release-verifier`, ns `release-verifier` | Verifies Chains provenance with Conforma (`ec`), writes verifier-signed SLSA VSAs to GHCR, opens/updates `automation/artifact-release` PR on `stacks` |
+| Release Review | hub Deployment `release-review`, ns `release-review` | Posts required `release-verify` check (App `5958359`, `stacks` ruleset `21822720`) on every stacks PR head; verifies changed first-party digests + `PASSED` VSA |
+| Source Review & Queue Signer | hub ns `artifact-authority` (`artifact-authority-source-review`, `artifact-authority-queue-signer`) | Posts `pr-reviewer/verified` (App `4850685`, standing lane for `automation/artifact-release` once `release-verify` succeeds) and report-only `owner-gate`; signs workflow-builder merge groups |
+| Merger | `.github/workflows/merge-artifact-publication.yml` | Re-verifies exact-head CI, `release-verify`, `pr-reviewer/verified`, `pr-reviewer/binding`, ruleset; wakes on `check_run` + `workflow_run` (`PR Reviewer Binding`, `Stacks CI Required`) + `*/5` cron; submits exact-SHA `--merge` |
 
-The publisher holds **only** `repositories:[stacks] {contents:write,
-pull_requests:write}` — no `statuses:write`, no cluster egress. Do not widen it
-to make it report; the reviewer already has both authority and an audience.
-
-- **The release PR carries TWO commits and MUST be merged with `--merge`.**
-  One moves `CODE_REVISION` in
-  `packages/components/hub-management/manifests/artifact-publisher/deployment.yaml`
-  (the reader), the other moves `targetRevision` in
-  `packages/components/hub-management/apps/artifact-publisher.yaml` (the
-  manifest). **`--squash` orphans the commit the ArgoCD Application names**, so
-  `main` goes red *after* the merge while the cluster keeps serving happily.
-  Moving only one of the two is the same defect in slow motion — it caused an
-  18-minute publication outage.
-- **Atomic cohorts.** `policy.cohorts(selected)` groups artifacts by
-  `name.removesuffix("-dev")`. A `-dev` artifact joins its cohort only when it is
-  itself selected, and a cohort publishes whole or not at all.
-- **`ambiguous-artifact`.** Candidate matches are keyed by
-  `digest(asdict(item))`; more than one distinct match is rejected outright.
-  **Builds are not reproducible** — the same source has produced different
-  digests — so "rebuild it and compare" is not a recovery strategy.
-- **Stalls are invisible by construction.** A stalled window leaves no PR, no
-  pin, and no alert, and it disappears once a later release covers it
-  (survivorship bias). `scripts/gitops/report_release_stalls.py` is the alarm:
-  it fails a scheduled review on any obligation owed longer than
-  `STALL_SECONDS = 3600` or any unactivated epoch, emitting `::error::` lines.
-  Read `stalled` and `unactivatedEpochs` in the review record; healthy looks like
-  `OWED: 0, stalled: none`.
-- **Do NOT automate the `sourceAnchor` write.** It is no longer the cycle-cost
-  lever — the publisher already skips windows the pins cover.
-
-## Admission Epoch
-
-Build admission is pinned to an epoch: `factory-build-epoch.json` (a digest over
-every epoch-stamped manifest under `outer-loop-builds/`), the TriggerTemplates,
-and `ValidatingAdmissionPolicy-factory-build-epoch.yaml`. An epoch has two
-states, and the difference matters more than anything else in this section:
-
-- **DECLARED** — every field but `epoch` is null. Nothing is bound yet.
-- **ACTIVATED** — carries `effectiveSince` plus digest-bound proof.
-
-**An epoch that is declared and never activated is UNRECOVERABLE**: builds are
-refused and no later change repairs it. Treat activation as part of the same
-operation that declares, never as follow-up work.
-
-- `freeze_admission_epoch.py` *discovers* the epoch-stamped templates from
-  document shape. Its `TEMPLATES` tuple is kept only because
-  `probe_admission_epoch.py` indexes it positionally and every recorded proof
-  carries that script's sha256 — do not reorder it.
-- `validate_admission_activation.py` is the activation clock
-  (`ACTIVATION_DEADLINE_SECONDS = 3600`). Note the deliberate asymmetry with the
-  stall clock: **an age it cannot resolve counts as OVERDUE**, because an
-  activation whose timing cannot be established is the case that strands builds.
+- **Code-pin automation (`code_pins.py` / `code-repin.yml`).** Moves
+  `CODE_REVISION` for `release-verifier` (`Deployment.yaml`), `release-review`
+  (`release-review.env`), `source-review` (+ admission), `queue-signer`, and
+  `targetRevision` in `apps/artifact-publisher.yaml` together in a two-commit PR
+  merged with **`--merge` (never `--squash`)**. Note: `release-review` reads
+  `CODE_REVISION` from `ConfigMap/release-review-settings` via `envFrom` — if a
+  re-pin updates the ConfigMap without rolling the Pod, restart
+  `deploy/release-review` so the new revision takes effect.
+- **Atomic cohorts & `review_refs` exclusions.** `policy.cohorts(selected)`
+  groups `<name>` and `<name>-dev`; a cohort publishes whole or not at all.
+  `release-review` excludes `exemptions.yaml` and
+  `ConfigMap-release-policy-allow-lists.yaml` from `review_refs.changed()`, and
+  never put literal `ghcr.io/pittampalliorg/<name>@sha256:<64hex>` examples in
+  `stacks` docs without checking `review_refs.changed()`.
+- **Dev Kyverno VSA Enforcement (`F1`).** Two `ImageValidatingPolicy` resources
+  enforce on `dev` (`Deny`/`Fail`, guarded by
+  `ValidatingAdmissionPolicy/kyverno-enforcement-guard`, with CEL `podImages`
+  deduplication):
+  - `hub-release-enforce` — enforces rotated `hubChains` provenance (for
+    `agent-overrides` and `ap-piece-*`) plus the third-party allow-list.
+  - `hub-release-vsa` — enforces `releaseVerifier`-signed `PASSED` VSA on
+    `workflow-builder`, `openshell`, `dapr-system`, and `preview-control-system`.
+- **Canonical Kubernetes `resource.Quantity` (`D662`).** Always write exact
+  binary/SI multiples in canonical form (e.g. `4Gi`, never `4096Mi`) so ArgoCD
+  Server-Side Diff matches API-server normalized state instead of looping in
+  selective self-heal `OutOfSync`.
 
 ## Sync Latency Facts
 
@@ -292,38 +278,24 @@ content, so read `.spec.source.targetRevision` on the `dev-preview-platform`
 Application and test it with `git merge-base --is-ancestor <your-commit> <that
 SHA>`.
 
-Two writers advance the pointer, so a platform change no longer waits for an
-unrelated release: `Task-update-stacks-image` runs the reconciler on **every**
-image release, and `.github/workflows/advance-dev-preview-platform.yml` runs
-`scripts/gitops/advance-dev-preview-platform-pointer.sh` on pushes touching
-`workloads/dev-preview-platform`, `workloads/preview-host-candidate`, or
-`workloads/workflow-builder-preview-vcluster`, pushing the pointer-only commit as
-`gitops-promoter-23[bot]`. Check that workflow's last run before hand-bumping.
-
-**Exit 3** from the helper = a runner build input changed without a
-`VCLUSTER_PREVIEW_RUNNER_IMAGE` re-pin: build and pin the runner through the
-activation pipeline, then re-run from the Actions tab.
-`test-preview-runner-image-freshness.sh` is **PR-aware** — on `pull_request` it
-compares against the merge-base with the base branch (override
-`PREVIEW_FRESHNESS_BASE`); push-to-main runs stay strict.
+Protected artifact publication (`hub/release-verifier` opening
+`automation/artifact-release` and `merge-artifact-publication.yml` landing it)
+is the sole writer advancing `dev-preview-platform`'s pinned `targetRevision`;
+the older `Task-update-stacks-image` and standalone pointer workflow are retired.
 
 ## Credentials
 
 - Tekton's `github-clone-credentials` is a short-lived **GitHub App installation
   token** minted by the ESO `GithubAccessToken` generator `github-clone` (App
-  **2970091**), narrowed to `stacks` + `workflow-builder` with `contents`,
-  `pull_requests`, `statuses` write. Pushes appear as `gitops-promoter-23[bot]`
-  (commit author stays "Tekton Hub (outer-loop)"). The same App is the sole bypass
-  actor on stacks `main`, which is what lets pin writes through.
-- **Known exception:** one PAT-backed secret remains,
-  `github-webhook-admin-credentials`, read only by the
-  `ensure-stacks-github-webhooks` step of `Task-update-stacks-image`, because the
-  installation lacks the Webhooks permission. Granting `repository_hooks: write`
-  and repointing that step retires it; nothing that clones or pushes may reference
-  it (`validate-outer-loop-build-boundary.sh` enforces that).
+  **2970091**), narrowed to `stacks` + `workflow-builder` with `contents: read`
+  and `pull_requests`/`statuses: write` (Tekton never pushes source or pins;
+  `stacks` `main` ruleset `21822720` has zero bypass actors).
+- Tekton Chains signs with the rotated x509 key from the dedicated
+  `tekton-chains-signer` 1Password vault (`TEKTON-CHAINS-SIGNER-X509`), isolated
+  from `hub-eso`.
 - Never expose tokens, kubeconfigs, decrypted secrets, or OAuth payloads. Rotate
-  by tracing ExternalSecret -> ClusterSecretStore -> remote key -> consuming pod;
-  verify sync before restart and never print values.
+  by tracing ExternalSecret -> SecretStore/ClusterSecretStore -> remote key ->
+  consuming pod; verify sync before restart and never print values.
 
 ## Choose The Path
 
@@ -392,10 +364,9 @@ error.
   projection fence. Environments that set nothing inherit the base ConfigMap, so
   the base value is the one that matters.
 - The Dapr control plane is versioned per target, not fleet-wide. The shared base
-  carries the host control plane, preview vClusters carry their own chart pin
+  carries the host control plane and preview vClusters carry their own chart pin
   (asserted by `scripts/gitops/validate-preview-vcluster-surface.sh`, which must
-  move in the same change), and the dormant `local-core-ryzen` profile carries
-  its own copy. Never state a fleet version from one target's manifests.
+  move in the same change). Never state a fleet version from one target's manifests.
 - Runtime selection comes from the workflow-builder runtime registry and live
   deployment env, not from a remembered pod label.
 - `system-live` is one immutable preview generation across stacks candidate paths
@@ -467,17 +438,17 @@ error.
 ## Canonical Sources
 
 `PittampalliOrg/stacks`: `AGENTS.md`; `docs/gitops-architecture-overview.md`,
-`docs/outer-loop-promotion.md`, `docs/capacity-management.md`;
-`docs/artifact-publication-cutover.md` (the release lane's SSOT),
-`docs/release-path-reconciliation.md`, `docs/main-build-admission.md`;
-`scripts/gitops/artifact_release_*.py`,
-`scripts/gitops/{freeze_admission_epoch,probe_admission_epoch,validate_admission_activation,report_release_stalls}.py`;
-`packages/components/hub-management/{manifests,apps}/artifact-publisher/`;
-`.github/workflows/{review,merge}-artifact-publication.yml`;
+`docs/outer-loop-promotion.md`, `docs/capacity-management.md`,
+`docs/release-verify.md`, `docs/hub-release-authority.md`,
+`docs/release-path-reconciliation.md`;
+`packages/components/addons/image-provenance-audit-dev/CONTRACT.md`;
+`packages/components/hub-tekton/manifests/tekton-chains/README.md`;
+`packages/components/hub-management/manifests/{release-verifier,release-review,artifact-authority}/`;
+`.github/scripts/release-lane/code_pins.py`;
+`.github/workflows/{merge-artifact-publication,code-repin,release-lane-alarms,ci-required}.yml`;
 `packages/components/hub-tekton/manifests/outer-loop-builds/`;
 `packages/components/{hub-management,hub-spoke-appsets,workloads}/`;
 `scripts/gitops/{render-workflow-builder-release-overlays,validate-image-pin-single-writer,validate-workflow-builder-release-pins}.sh`;
-`.github/workflows/{ci-required,advance-dev-preview-platform}.yml`;
 `deployment/scripts/tailscale/`; `policy.hujson`.
 
 `PittampalliOrg/workflow-builder`: `docs/workflow-mcp-server.md`,
