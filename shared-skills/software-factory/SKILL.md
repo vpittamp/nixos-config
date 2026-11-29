@@ -85,15 +85,20 @@ missing-proof failures remain incomplete with their actual cause.
 
 ## Regression acceptance
 
-Before calling `accept_factory_regression`, read `references/regression-acceptance.md`. It covers plan versus direct-PR authority, `expectedHeadSha: null` for plans, the D339-only edit, the 32-case and D298 rules, repo-root control paths, and which recipes can collect which tests.
+Before calling `accept_factory_regression`, read `references/regression-acceptance.md`. It covers plan versus direct-PR authority, `expectedHeadSha: null` for plans, the D339-only edit, the 32-case and D298 rules, repo-root control paths, which recipes can collect which tests, the R1 `factory-regression-proof` required check on `workflow-builder` `main` (ruleset `21820326`), `.factory/regressions/<64-hex>.json` materialization, and the Two-Key Procedure (`D-L181`) for `FACTORY_REGRESSION_CI_PROTECTED_FILES`.
 
 ## Independent review, attestation and delivery
 
 Normal factory review supplies a typed verdict, exact reviewed head and retained
-evidence. The admitted Hub source publisher posts the reviewer App attestation
-and requests binding refresh. The normal owner handles queue admission; the
-separately admitted Hub signer propagates eligible source verdicts to the exact
-native merge group. The release publisher/reviewer/merger owns image delivery.
+evidence. The admitted Hub source publisher (`artifact-authority-source-review`)
+posts `pr-reviewer/verified` (App `4850685`) and requests binding refresh. The
+normal owner handles queue admission (`workflow-builder`) or `stacksTurnTaking`
+serialized landing (`stacks`); `artifact-authority-queue-signer` propagates
+eligible source verdicts to the exact native merge group. Under Option B,
+`hub/release-verifier` (Conforma + VSA), `hub/release-review` (`release-verify`
+App `5958359`), `merge-artifact-publication.yml`, and dev Kyverno
+(`hub-release-enforce` + `hub-release-vsa`) own image verification and release
+delivery; `FactoryPolicy.devDeploymentRecords` enables dev deployment tracking.
 These are separate authorities and separately observable effects.
 
 Do not run workstation attestation, manual binding refresh or queue signing for
@@ -151,6 +156,6 @@ only the affected boundary. Preserve failed attempts and setup failures with
 their real classifications. One successful observed chain establishes that
 chain, not statistical reliability or every replay/fault guarantee.
 
-Dev is the workload target and Hub owns management/delivery. Ryzen is retired.
-Do not redirect this workflow to it or introduce a local workstation writer to
-make an automated test appear successful.
+Dev is the sole active workload target and Hub owns management/delivery (the
+ryzen spoke was decommissioned 2026-11-26). Do not introduce a local workstation
+writer to make an automated test appear successful.

@@ -359,7 +359,14 @@ logical product data, NATS state, and mutable workspaces are disposable.
 - Receiver compile, diff-scope, generation, and health decisions are
   authoritative.
 - Verification is impact-derived from catalog gates and may include service,
-  route, contract, render, runtime, browser, and telemetry checks.
+  route, contract, render, runtime, browser, and telemetry checks. In
+  `preview-host-development.js`, `CONTROL_PROGRESS_LEASED_STAGES.validation = true`
+  (`D676a`) leases progress across active validation/regression calls up to 30m,
+  and `continueFactoryRegressionContext` (`D676b`) supersedes prior
+  `completed-known` epochs on unchanged-checkpoint continuations. Unstaged
+  runtime provisioning leases expire after 90s (`D679c`), unattached sessions
+  release directly to cleanup (`D679d`/`D680c`), and refused pre-run handoffs
+  classify as `closed-unstarted` (`D680a`/`D680b`).
 - `submit` performs current-base preflight and returns linked, idempotent
   delivery receipts. The agent never chooses branch, repository, commit, PR, or
   CI coordinates.

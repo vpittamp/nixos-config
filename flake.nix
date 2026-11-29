@@ -97,12 +97,6 @@
     # Provides optimized configurations for various hardware platforms
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
 
-    # AI-powered NixOS assistant CLI
-    nix-ai-help = {
-      url = "github:olafkfreund/nix-ai-help";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # Herdr terminal multiplexer for AI coding agents
     herdr = {
       url = "github:ogulcancelik/herdr";

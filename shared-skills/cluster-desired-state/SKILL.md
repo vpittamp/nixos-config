@@ -6,9 +6,9 @@ description: "Plan, recreate, repair, or audit the PittampalliOrg hub and dev cl
 # Cluster Desired State
 
 Use this skill for the ordered path from infrastructure to a healthy fleet. Do
-not treat this skill as a snapshot of live versions or resource counts. Hub and
-dev are active targets; the Ryzen cluster is retired. Its retained source
-profiles are historical, not an active factory lane or permission to recreate it.
+not treat this skill as a snapshot of live versions or resource counts. `hub`
+and `dev` are the complete active fleet (the `ryzen` spoke was decommissioned
+2026-11-26 and its overlays and bootstrap scripts were removed).
 
 ## Authority
 
@@ -39,8 +39,7 @@ resource against current source before using it.
 | Cluster | Role                                                      | Reconciliation authority                                     | Delivery branch                        |
 | ------- | --------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------- |
 | `hub`   | Management plane, principal, build and promotion services | Hub ArgoCD                                                   | Hydrated `env/hub`                     |
-| `dev`   | Active shared workload spoke                              | Managed argocd-agent; applications are authored from the hub | Hydrated and promoted `env/spokes-dev` |
-| `ryzen` (retired) | Historical profile | No active factory delivery | Historical `root-ryzen` definition only |
+| `dev`   | Sole active shared workload spoke                         | Managed argocd-agent; applications are authored from the hub | Hydrated and promoted `env/spokes-dev` |
 
 The hub secret root is 1Password-backed. Spokes consume hub-mirrored secrets
 through the Tailscale transport contract. Verify the current ExternalSecret and
@@ -57,10 +56,6 @@ Identity path on a spoke.
 | Narrow Talos resize or upgrade       | Use the `talos-clusters` skill                                                   |
 | Shared quota or dynamic concurrency  | Use the `kubernetes-capacity` skill                                              |
 | Application drift or image delivery  | Use the `gitops` skill                                                           |
-
-Historical Ryzen bootstrap/enrollment scripts remain in source for provenance;
-using them requires an explicit task to reactivate that target. Do not run them
-for a hub/dev recovery or for a failed factory admission.
 
 Read each script's `--help` and source before execution. The wrapper scripts own
 ordering, secret transport, agent enrollment, Headlamp credential refresh, and
@@ -110,9 +105,9 @@ Do not call a rebuild complete until all of these are demonstrated:
 - Workflow Builder and one representative durable workflow path are healthy
   when that workload belongs on the target.
 - Control-plane component versions (Dapr in particular) are pinned per target
-  and per profile — the shared base, the preview vCluster provisioner, and the
-  `local-core-ryzen` profile each carry their own. Verify the rebuilt target's
-  own pin; do not assert or expect fleet parity.
+  and per profile — the shared base and the preview vCluster provisioner each
+  carry their own. Verify the rebuilt target's own pin; do not assert or expect
+  fleet parity.
 - Temporary admin kubeconfigs, bootstrap Jobs, active leases, and failed
   operations are cleaned up.
 
@@ -131,7 +126,6 @@ Do not call a rebuild complete until all of these are demonstrated:
   script; do not hand-edit generated output.
 - Keep admin kubeconfigs mode `0600`, outside git, and remove temporary copies
   after recovery.
-- Do not use ryzen as a substitute target when the request names dev or hub.
 
 ## Source Map
 
@@ -141,10 +135,9 @@ Start with these current sources in `PittampalliOrg/stacks`:
 - `deployment/scripts/recreate-hub.sh`
 - `deployment/scripts/hub-verify-gate.sh`
 - `deployment/scripts/talos-hetzner/recreate-dev.sh`
-- `deployment/scripts/bootstrap-spoke-cluster.sh`
 - `deployment/scripts/argocd-agent/`
 - `deployment/scripts/lib/spoke-transport-bootstrap.sh`
-- `packages/overlays/{hub,dev,ryzen}/`
+- `packages/overlays/{hub,dev}/`
 - `packages/components/hub-management/`
 - `packages/components/spoke-tailscale-secrets/CONTRACT.md`
 - `packages/components/hub-onepassword/README.md`
