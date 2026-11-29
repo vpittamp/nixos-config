@@ -1,6 +1,6 @@
 # OpenAI Codex CLI — AI coding agent for terminal workflows.
 # Shipped by OpenAI as a self-contained release package (native binary + code-mode host).
-# Version 0.163.0 with GPT-6.1 Sol support.
+# Version 0.171.0 with GPT-6.1 Sol support.
 { lib
 , stdenv
 , fetchurl
@@ -15,7 +15,7 @@
 }:
 
 let
-  version = "0.163.0";
+  version = "0.171.0";
 
   platformMap = {
     "x86_64-linux" = "x86_64-unknown-linux-musl";
@@ -26,8 +26,8 @@ let
     or (throw "Unsupported platform for codex: ${stdenv.hostPlatform.system}");
 
   nativeHashes = {
-    "x86_64-unknown-linux-musl" = "10i128i1fzqbhfb6xg16m28h06qjp62zrxs0wl6ynq85pz34c9jq";
-    "aarch64-unknown-linux-musl" = "1yr7b627bjd0m21c6wnbin4b6j6yhmn2v443g63q9qfk34nwz3lx";
+    "x86_64-unknown-linux-musl" = "1cznkq660w4g04gzyrkmcbr4p6cn1jznrjiyi4agsss9axvxd4c3";
+    "aarch64-unknown-linux-musl" = "1jf1hivvpnkhks2hh20q501c8aq9c5wlspxr33mh26zidkp3pi6q";
   };
 
   nativeBinary = fetchurl {
