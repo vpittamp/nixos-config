@@ -177,18 +177,38 @@ on one pod shape. Read `services/shared/runtime-registry.json` for the live set:
   loop on `dapr-agent-harness`, tools in a per-session `dapr-agent-py-sandbox`
   executor pod carrying no daprd sidecar, so it is lighter than an agent-loop
   pod.
+- Durable executor runtimes (`claude-executor-py`, `codex-executor-py`,
+  `google-executor-py`) span three placement tiers:
+  - **Tier A warm shared harnesses** (`claude-executor-harness`,
+    `codex-executor-harness`, `google-executor-harness`, 16 MiB gRPC limits
+    `stacks#19205`): 0-Sandbox dispatch for shell-free sessions (e.g., review
+    stages, browser critics, baseline capture) under `runtimeIsolation: "auto"`
+    (`wfb#5612`); zero per-session Kueue Sandbox pod is created.
+  - **Tier B team pod sharing** (`podSharing: "team"`): co-locates same-runtime
+    teammates onto one Kueue-admitted `*-executor-py-sandbox` Sandbox pod
+    instead of one pod per teammate.
+  - **Dedicated per-session pod** (`hostMode: per-session-pod`, writable builds
+    and default isolation): one Kueue-admitted `*-executor-py-sandbox` Sandbox
+    pod per session (plus a companion OpenShell Hand when invoking
+    `RegressionProof`, `wfb#5601`).
 - `hostMode: per-session-pod` (CLI, CUA, and browser descriptors): loop and
   tools share one Kueue-admitted Sandbox pod. This is a declared capability
   exception, not a fallback, so harness pressure never reroutes work here.
 
 The retired `shared-pool` host mode and `agent-runtime-pool-*` workloads must
-not reappear in a capacity plan or a rendered manifest.
+not reappear in a capacity plan or a rendered manifest. On dev,
+`WORKFLOW_WORKSPACE_LEASE_SECONDS=900` (15m, `stacks#19206`) caps idle
+OpenShell review-sandbox retention so completed or superseded reviews release
+worker memory promptly instead of holding 8 GiB sandboxes for the 2h default.
 
 The `dapr-mastra` pin feeds `dapr-mastra-harness` (`85s` drain) separately from
-`dapr-agent-py-sandbox`, which feeds `dapr-agent-harness` and the BFF executor
-image (`AGENT_RUNTIME_DEFAULT_IMAGE`). Before a live capacity proof, wait for
-`rollout status` on the affected harness (`dapr-mastra-harness` and/or
-`dapr-agent-harness`), `workflow-orchestrator`, and `workflow-builder`. Read
+`dapr-agent-py-sandbox` (which feeds `dapr-agent-harness` and the BFF executor
+image `AGENT_RUNTIME_DEFAULT_IMAGE`) and from the three
+`{claude,codex,google}-executor-py-sandbox` pins (which feed the Tier A
+`{claude,codex,google}-executor-harness` Deployments and the BFF per-session /
+team executor defaults). Before a live capacity proof, wait for `rollout status`
+on the affected harness (`dapr-mastra-harness`, `dapr-agent-harness`, and/or
+`*-executor-harness`), `workflow-orchestrator`, and `workflow-builder`. Read
 the current replica counts and requests from source and the live Deployments;
 do not carry these numbers forward as fixed.
 

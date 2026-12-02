@@ -15,12 +15,16 @@ A saved dynamic workflow contains script source plus metadata. The durable
 script pump evaluates deterministic primitives, journals dispatched work, and
 replays from recorded results. Agent calls cross the runtime-registry port;
 every runtime declares an explicit `hostMode`. The architecture is harness-first
-brains-from-hands (`docs/agent-runtime-comparison.md`): the platform default
-for new work is `dapr-mastra`, with the replicated `dapr-mastra-harness` brain;
-explicit Python work uses `dapr-agent-harness`. Their hands are replaceable — an
-OpenShell shared workspace, or a credential-free SEA sandbox executor. CLI, CUA,
-and browser adapters that cannot separate their loop from their tools are
-`per-session-pod` capability exceptions, never a fallback. Standalone Python
+brains-from-hands (`docs/agent-runtime-comparison.md`): `defaultRuntimeId` for
+interactive drafts and Agent Lab remains `dapr-mastra` (replicated
+`dapr-mastra-harness` brain), while SDLC factory and DevelopmentRun defaults
+use the three CNCF Apache-2.0 Dapr durable executor runtimes
+(`claude-executor-py`, `codex-executor-py`, `google-executor-py`, M12 `#5630`);
+explicit Python work also uses `dapr-agent-harness`. Hands are replaceable — an
+OpenShell shared workspace, a credential-free SEA sandbox executor, or a
+pod-local executor sandbox (with Tier A shared harnesses for shell-free turns).
+CLI, CUA, and browser adapters that cannot separate their loop from their tools
+are `per-session-pod` capability exceptions, never a fallback. Standalone Python
 `dapr-agents` applications are a different thing; use `dapr-agents-workflow`
 for those.
 
@@ -111,13 +115,44 @@ events, or persistent preview behavior.
 `hostMode` in `services/shared/runtime-registry.json` fixes where the loop and
 the tools run (`docs/harness-host.md`):
 
-| hostMode | Loop runs on | Tools run in | Transport | Credentials |
+| `hostMode` | Loop runs on | Tools run in | Transport | Credentials |
 | --- | --- | --- | --- | --- |
-| `harness` + `openshell-shared` (`dapr-mastra`, default for new work) | replicated `dapr-mastra-harness` | owner-authenticated per-run OpenShell workspace | Dapr invoke to the Mastra harness | provider/platform credentials stay with the harness; hands receive no platform credentials |
+| `harness` + `openshell-shared` (`dapr-mastra`, `defaultRuntimeId` for interactive drafts/Agent Lab) | replicated `dapr-mastra-harness` | owner-authenticated per-run OpenShell workspace | Dapr invoke to the Mastra harness | provider/platform credentials stay with the harness; hands receive no platform credentials |
 | `harness` + `sandbox-executor` (`dapr-mastra-local`, explicit selection) | Mastra harness | scoped sandbox executor | Dapr invoke plus owner-scoped executor transport | executor holds only its execution credential |
+| `per-session-pod` / Tier A warm harness / Tier B `team` (`claude-executor-py`, `codex-executor-py`, `google-executor-py`) | per-session or team `agent-host-<gen>` Sandbox pod, or Tier A `*-executor-harness` Deployment (0-Sandbox when shell-free under `runtimeIsolation: "auto"`) | pod-local workspace (or MCP/browser tools only on Tier A; companion OpenShell Hand for `RegressionProof`) | pod IP `:8002` for `agent-session-*` pods; Dapr invoke (`sharedHarnessAppIdConfigKey`) for Tier A harnesses | default `authMode: "user_subscription"` via `cliAuth` (API keys stripped; Tier A uses ephemeral `executor-auth` OAuth broker); explicit opt-in `authMode: "api_key"` |
 | `per-session-pod` (CLI, browser, and `cua-*` adapters) | the `agent-host-<gen>` Sandbox pod | the same pod | dedicated `agent-session-*` app-id reached by pod IP on port 8002 | loop and tools share the pod's secrets |
 | `harness` + `openshell-shared` (`dapr-agent-py`, explicitly selectable; legacy default) | static-app-id `dapr-agent-harness` Deployment (2 replicas, PDB) | the per-run OpenShell workspace named by `childInput.sandboxName`; NO per-session host is built (`runtimeSandboxName` null, `runtimeHostOwned` false) | Dapr invoke to the harness | OpenShell receives no platform credentials at all |
 | `harness` + `sandbox-executor` (`dapr-agent-py-local`) | the same harness Deployment | the per-session pod as a sandbox executor via `POST /executor/exec` | Dapr invoke to the harness; harness -> executor with the executor token | executor pod: no daprd, no provider keys, no `DATABASE_URL`, no `INTERNAL_API_TOKEN`; only its per-session `SANDBOX_EXECUTOR_TOKEN` from Secret `agent-host-cred-<gen>` |
+
+### Durable Executor Runtimes (`claude-executor-py`, `codex-executor-py`, `google-executor-py`)
+
+Built on CNCF Apache-2.0 `dapr-agents==1.1.1` (`AgentExecutorBase`) +
+`dapr[workflow]==1.19.0` + shared `services/shared/executor_host/`:
+
+- **Auth & models:** default to user-subscription OAuth
+  (`authMode: "user_subscription"` via `cliAuth`, stripping provider API keys),
+  with explicit opt-in `authMode: "api_key"`, while honoring vendor-scoped
+  `model` (e.g., `anthropic/claude-sonnet-5-5`, `openai/gpt-6.1-sol`,
+  `googleai/gemini-4-neon`).
+- **Placement tiers:** Tier A warm shared harnesses
+  (`claude-executor-harness`, `codex-executor-harness`,
+  `google-executor-harness` via `sharedHarnessAppIdConfigKey`) provide
+  0-Sandbox dispatch for shell-free sessions under `runtimeIsolation: "auto"`
+  using the ephemeral `/api/internal/sessions/{id}/executor-auth` OAuth broker
+  and 16 MiB gRPC limits (`stacks#19205`); Tier B `podSharing: "team"` shares
+  one Sandbox pod across same-runtime teammates; default writable runs use a
+  dedicated per-session `*-executor-py-sandbox` pod.
+- **Durable continuity & guardrails:** owner-scoped `DaprSessionStore`
+  (`agent_py_state`) persists native session state via atomic A/B slot swap
+  (`native_state` ↔ `native_state_alt`, `#5633`) with a 14-day sliding
+  transcript TTL (`EXECUTOR_TRANSCRIPT_TTL_SECONDS`, default `1_209_600`s, `0`
+  disables, `#5637`); long-lived interactive runs roll over via
+  `continue_as_new()` at the interactive idle boundary (`#5634`); repeated
+  approval pauses terminate on second strike (`max_approval_rounds`,
+  `terminationReason: "approval_round_limit"`, `#5637`); writable workspace
+  sessions capture S3 durable code checkpoints on turn/finalize (`#5608`); and
+  Claude/Codex executors expose an allowlisted `Skill` tool when
+  `agentConfig.skills` materialize (`#5627`/`#5631`).
 
 - The `shared-pool` host mode, `agent-runtime-pool-*` workloads, the standing
   `dapr-agent-py` Deployment, and the `dapr-agent-py-harness` alias are RETIRED
@@ -453,5 +488,5 @@ A workflow change is complete when:
 ## Canonical Sources
 
 - Docs: `docs/{dynamic-script-authoring-guide,dynamic-script-workflows,workflow-mcp-server,durable-session-runtime-contract,workflow-lifecycle-termination,goal-loop,mcp-agent-workflows,workflow-artifacts,execution-evidence,session-resource-metrics-and-kueue-admission,harness-host,context-strategy,provider-retry-capacity}.md`
-- Registry & conformance: `services/shared/runtime-registry.json`, `services/shared/runtime_conformance/`, `scripts/runtime-conformance/`, `scripts/probes/orchestrator-roll-proof.sh`
-- Services & server: `services/{workflow-orchestrator,workflow-mcp-server,dapr-mastra}/`, `src/lib/server/{application,lifecycle,agents,goals}/`, `src/lib/server/mcp-connections.ts`
+- Registry & conformance: `services/shared/runtime-registry.json`, `services/shared/runtime_conformance/`, `services/shared/executor_host/`, `scripts/runtime-conformance/`, `scripts/probes/orchestrator-roll-proof.sh`
+- Services & server: `services/{workflow-orchestrator,workflow-mcp-server,dapr-mastra,claude-executor-py,codex-executor-py,google-executor-py}/`, `src/lib/server/{application,lifecycle,agents,goals}/`, `src/lib/server/mcp-connections.ts`
