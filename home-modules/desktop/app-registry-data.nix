@@ -461,6 +461,26 @@ let
       description = "GitHub Copilot agent-native desktop app for running and landing work across GitHub repositories";
     })
 
+    # WS44: T3 Code desktop (pingdotgg/t3code) — open-source GUI for coding agents.
+    # Electron AppImage; runs natively on Wayland under Sway with NIXOS_OZONE_WL=1
+    # and StartupWMClass "com.t3tools.T3Code".
+    (mkApp {
+      name = "t3code";
+      display_name = "T3 Code";
+      command = "t3code";
+      parameters = "";
+      scope = "global";
+      expected_class = "com.t3tools.T3Code";
+      preferred_workspace = 44;
+      preferred_monitor_role = "primary";
+      icon = iconPath "t3code.png";
+      nix_package = "pkgs.t3code";
+      multi_instance = false;
+      fallback_behavior = "skip";
+      aliases = [ "t3" "t3-code" "t3code-desktop" ];
+      description = "Open-source desktop app for coding agents (Claude Code, Codex, Cursor)";
+    })
+
     # WS13: Docker Tools (lazydocker)
     (mkApp {
       name = "lazydocker";

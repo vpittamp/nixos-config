@@ -45,6 +45,10 @@
       # GitHub Copilot — agent-native desktop app (github/app)
       github-copilot = pkgs.callPackage ./github-copilot.nix { };
 
+      # T3 Code — open-source desktop app & CLI for coding agents (pingdotgg/t3code)
+      t3code = pkgs.callPackage ./t3code.nix { };
+      t3code-cli = pkgs.callPackage ./t3code-cli.nix { };
+
       # 1Password CLI & GUI — latest upstream releases (2.39.0 / 8.12.38)
       _1password-cli = pkgs.callPackage ./onepassword-cli.nix { };
       _1password-gui = pkgs.callPackage ./onepassword-gui.nix { };

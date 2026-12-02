@@ -19,6 +19,12 @@ let
   # libcurl-gnutls.so.4, which NixOS does not ship).
   github-copilot = pkgs.callPackage ../packages/github-copilot.nix { };
 
+  # T3 Code - open-source desktop app & standalone CLI (`t3`) for coding agents
+  # (pingdotgg/t3code v0.1.13). Packaged directly from upstream releases because
+  # our locked nixpkgs lags at v0.0.25. See packages/t3code.nix and packages/t3code-cli.nix.
+  t3code = pkgs.callPackage ../packages/t3code.nix { };
+  t3code-cli = pkgs.callPackage ../packages/t3code-cli.nix { };
+
   # Kimi Code CLI (`kimi`) - MoonshotAI coding agent, packaged from the
   # self-contained npm bundle (@moonshot-ai/kimi-code). See packages/kimi-code.nix.
   kimi-code = pkgs.callPackage ../packages/kimi-code.nix { };
@@ -96,6 +102,8 @@ let
     herdr
     hunk # Hunk review-first terminal diff viewer (upstream flake)
     github-copilot # GitHub Copilot agent-native desktop app (custom package)
+    t3code # T3 Code desktop app for coding agents (custom package, v0.1.13)
+    t3code-cli # T3 Code standalone CLI / headless web server (`t3`, v0.1.13)
     kimi-code # Kimi Code CLI (`kimi`) — MoonshotAI coding agent (custom package)
   ] ++ (with pkgs; [
     agent-browser # Vercel Labs browser automation CLI for AI agents (Rust, CDP)
