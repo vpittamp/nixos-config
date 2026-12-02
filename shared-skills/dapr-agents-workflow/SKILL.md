@@ -12,10 +12,13 @@ Builder's saved scripts, runtime registry, database, or cluster deployment.
 ## Version Boundary
 
 Inspect the target project's lockfile and installed package signatures before
-editing. The bundled templates target `dapr-agents` 1.0.5 with the compatible
-Dapr Python SDK 1.18 line. If the project uses another version, inspect that
-exact upstream tag and adapt the templates; do not carry APIs across versions
-by assumption.
+editing. Current production Python executor and workflow services target
+`dapr-agents==1.1.1` (including CNCF Apache-2.0 `AgentExecutorBase` executors)
+paired with `dapr[workflow]==1.19.0`. The bundled starter templates in
+`assets/templates/requirements.txt` remain pinned to `dapr-agents==1.0.5` with
+the Dapr Python SDK `1.18` line as minimal runnable examples — inspect the
+target upstream tag and adapt imports/signatures when upgrading rather than
+carrying APIs across versions by assumption.
 
 Use the local upstream checkout when available:
 
@@ -81,8 +84,14 @@ Read only the relevant reference:
 - The Dapr runtime version is a separate axis from the SDK/package version and
   is rarely uniform across a fleet. Read it from the target sidecar before
   asserting a version-dependent behavior.
-- `AgentRunner` owns agent lifecycle. Do not invent a `.start()` method on
-  `DurableAgent`.
+- **Production Dapr `1.19+` rule (`WorkflowRuntime(disable_stateful_history=True)`):**
+  Python workflow workers targeting `dapr[workflow]==1.19.0` / Dapr `1.19+`
+  sidecars must instantiate `WorkflowRuntime(disable_stateful_history=True)` so
+  Dapr's `WORKER_CAPABILITY_STATEFUL_HISTORY` cache cannot diverge across
+  replays or pod restarts.
+- `AgentRunner` owns `DurableAgent` lifecycle (do not invent a `.start()`
+  method on `DurableAgent`), while `dapr-agents==1.1.1` `AgentExecutorBase`
+  hosts wrap provider SDK/ACP/RPC executors inside durable workflow activities.
 - Current orchestration uses `OrchestrationMode` on an agent execution config;
   removed standalone orchestrator classes must not be restored.
 - Tool functions need useful docstrings and type hints because those define the

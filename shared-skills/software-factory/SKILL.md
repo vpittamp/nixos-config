@@ -66,10 +66,11 @@ example or write SQL. Separate switches authorize separate effects:
   write, `#5436`). `builderCooldownSeconds` (60–86400s, defaults to
   `reviewerCooldownSeconds`) bounds cooldown rotation, and only builder
   provider failures advance the builder list. Docs-lane builds honor
-  `modelSelection.builder` (`#5432`, `#5435`, e.g. `light` tier or ordered
-  fallback such as `zai/glm-5.4 → anthropic/claude-sonnet-5-5` under Policy
-  `v37` — inspect live via `get_software_factory` and
-  `factory_model_selection_explain`).
+  `modelSelection.builder` (`#5432`, `#5435`). Under Policy `v46`, dev runs
+  all-executors across all 8 SDLC stages plus direct PRs using
+  `anthropic/claude-sonnet-5-5` (and cross-provider executor pairings with zero
+  `dapr-mastra` or `claude-sonnet-4-6`) — inspect live via
+  `get_software_factory` and `factory_model_selection_explain`.
 
 Check other resting items before changing workspace-wide policy. Honor existing
 user approval delegation; do not repeatedly request approval already granted.
@@ -78,19 +79,32 @@ write as an intervention instead of labeling the assisted sequence autonomous.
 
 ## Runtime and implementation
 
-The registry's `defaultRuntimeId` selects new work; `legacyDefaultRuntimeId`
-preserves old records. New work defaults to `dapr-mastra`; Python remains
-explicitly selectable. Read `builderProfile`, `phaseRuntime`, published role
-packages and effective agent configuration for the particular attempt. Do not
-switch an existing durable history by changing a default or treat a pod label
-as runtime identity.
+Post-M12 (`#5630`), new SDLC policies and DevelopmentRuns default to the
+conformance-verified CNCF Apache-2.0 Dapr durable executors with cross-provider
+separation: `DEFAULT_FACTORY_BUILDER_PROFILE = "codex-executor-py"`,
+`DEFAULT_FACTORY_PHASE_RUNTIME = "claude-executor-py"`, and
+`DEFAULT_DEVELOPMENT_BUILDER_PROFILE = "codex-executor-py"`. The registry's
+`defaultRuntimeId` for interactive drafts and Agent Lab remains `dapr-mastra`
+(`legacyDefaultRuntimeId` preserves old unstamped Python records), and stored
+policies keep their recorded runtimes. Read `builderProfile`, `phaseRuntime`,
+published role packages and effective agent configuration for the particular
+attempt. Do not switch an existing durable history by changing a default or
+treat a pod label as runtime identity.
 
-The build phase owns a PreviewEnvironment and canonical DevelopmentRun. Read
-its exact generation and readiness on the lifecycle authority before calling
-a pending attempt stalled. Capacity admission, preview boot, application sync,
-auth/exposure and execution progress are different waits. A successful launch
-request or Ready pod does not prove all of them. Follow the current owner reason
-and server refresh interval; do not launch another build while this one waits.
+The build phase owns a PreviewEnvironment and canonical DevelopmentRun.
+Pod-local executor builders calling `RegressionProof` execute regression suites
+through a companion OpenShell Hand (`#5601`). Read the build's exact generation
+and readiness on the lifecycle authority before calling a pending attempt
+stalled. Capacity admission, preview boot, application sync, auth/exposure and
+execution progress are different waits. A successful launch request or Ready
+pod does not prove all of them. Follow the current owner reason and server
+refresh interval; do not launch another build while this one waits.
+
+During review completion, while Tier B review sandbox cleanup stamps, the card
+projects as `"Waiting: cleanup"` (`convergence-wait`, `#5636`) — not a failed
+run or human gate. On dev, `WORKFLOW_WORKSPACE_LEASE_SECONDS=900` (15m,
+`stacks#19206`) caps idle OpenShell review-sandbox retention so completed or
+superseded reviews release worker memory promptly.
 
 For browser acceptance, the route and data must belong to the signed-in preview
 workspace. Registered factory-board fixtures exercise only their documented
@@ -177,10 +191,13 @@ Confirm current task-owned runtime/hands cleanup with canonical provider or
 complete scoped native metadata. List snapshots must be complete and maintain
 one revision within pagination; combine pre/post CR inventories and validate
 native ownership. Unrelated cluster revision movement between separate complete
-reads is not itself a task resource. Preserve evidence and archives. Shared
-Mastra/Python harness Deployments and Hub/dev controllers are intentional
-services, not per-run cleanup targets. Use `preview-environments` for signed
-preview teardown and `agent-session-recovery` for durable run forensics.
+reads is not itself a task resource. Preserve evidence and archives. Standing
+shared harness Deployments — `dapr-mastra-harness`, `dapr-agent-harness`, and
+the Tier A warm shared executor harnesses (`claude-executor-harness`,
+`codex-executor-harness`, `google-executor-harness`) — plus Hub/dev controllers
+are intentional services, not per-run cleanup targets. Use
+`preview-environments` for signed preview teardown and `agent-session-recovery`
+for durable run forensics.
 
 ## Evidence and targets
 

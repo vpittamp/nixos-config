@@ -213,10 +213,12 @@ Keep real browser/source acceptance, accepted candidate, demo capture, source
 delivery, protected merge, persistent deployment and physical teardown separate.
 Retain valid qualified evidence at its exact tuple and recheck only a materially
 changed boundary. A review or image build is not a user-path proof; a terminal
-session projection is not hands absence. Shared harness services are intentional;
-only run-owned resources belong in cleanup. Complete each paginated metadata
-inventory at one revision and combine pre/post CR observations; do not require
-unrelated cluster revisions to stop changing between separate complete reads.
+session projection is not hands absence. Standing shared harness Deployments
+(`dapr-mastra-harness`, `dapr-agent-harness`, and Tier A
+`{claude,codex,google}-executor-harness`) are intentional; only run-owned
+resources belong in cleanup. Complete each paginated metadata inventory at one
+revision and combine pre/post CR observations; do not require unrelated cluster
+revisions to stop changing between separate complete reads.
 
 ## Targets And Builders
 
@@ -227,16 +229,26 @@ new page, workflow, MCP schema, or transport.
 
 Public builder profiles are:
 
-- `dapr-mastra` (default for new work; existing runs keep their stamped runtime)
-- `dapr-agent-py` (explicit Python selection)
-- `claude-code-cli`
-- `codex-cli`
-- `agy-cli`
+- `codex-executor-py` (default for new DevelopmentRuns post-M12 `#5630`; existing runs keep their stamped runtime)
+- `claude-executor-py`, `google-executor-py` (conformance-verified durable executors)
+- `dapr-mastra`, `dapr-agent-py` (harness-backed runtimes)
+- `claude-code-cli`, `codex-cli`, `agy-cli` (legacy interactive CLI profiles)
 
 Fixture-local `*-host` identifiers are internal mappings, not caller input.
 `adk-agent-py` and `kimi-code-cli` are retired. Do not restore them or a
 Pydantic preview runtime. General Pydantic AI skills remain valid for unrelated
 upstream applications; they are not Workflow Builder runtime authority.
+
+### Durable executor builders
+
+- `claude-executor-py`, `codex-executor-py`, and `google-executor-py` supervise
+  `wfb-development watch` inside their pod lifespan (`#5598`, skipped on Tier A
+  shared harnesses or when `CLI_DEV_WATCH=0`), capture durable S3 code
+  checkpoints on turn/finalize (`#5608`), and use a companion OpenShell Hand
+  when pod-local executor builders invoke `RegressionProof` (`#5601`).
+- Shell-free browser critic and baseline-capture agents route onto standing
+  Tier A warm shared harnesses (`*-executor-harness`) via
+  `runtimeIsolation: "auto"` (`#5612`, 0-Sandbox dispatch).
 
 Official CLI pods, OAuth files, native hooks, transcripts, and MCP sessions stay
 on physical dev. Persistent sessions edit the host checkout and invoke

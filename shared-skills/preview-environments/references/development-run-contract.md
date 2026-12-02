@@ -78,12 +78,21 @@ successful digest requires exactly one recovery apply before `applied` is
 published.
 
 Browser screenshots and named observations are persisted and deduplicated while
-an interactive CLI remains active, and Dapr Agent browser tools persist their
-evidence after tool calls. Direct runs also expose caller verification-route
-observation (`#5439`) through the canonical observation boundary. Terminal
-video flush and package sealing (`run-archive` 60s sweep / 30s telemetry grace,
-`#5377`; `v3` `wfb_cuse_v1` redaction, `#5366`) complete the record but are not
-the first capture boundary.
+an interactive CLI remains active, and Dapr Agent / durable executor browser
+tools persist their evidence after tool calls (shell-free executor browser
+critic and capture agents route to Tier A shared `*-executor-harness`
+Deployments under `runtimeIsolation: "auto"`, `#5612`). Direct runs also expose
+caller verification-route observation (`#5439`) through the canonical
+observation boundary. Terminal video flush and package sealing (`run-archive`
+60s sweep / 30s telemetry grace, `#5377`; `v3` `wfb_cuse_v1` redaction,
+`#5366`) complete the record but are not the first capture boundary.
+
+Post-M12 (`#5630`), new DevelopmentRuns default to `codex-executor-py`
+(`claude-executor-py` and `google-executor-py` are also first-class durable
+executor builder profiles). Per-session executor pods supervise
+`wfb-development watch` in their FastAPI lifespan (`#5598`), capture durable S3
+code checkpoints on turn/finalize (`#5608`), and invoke `RegressionProof`
+through a companion OpenShell Hand (`#5601`).
 
 Deterministic intent scoping resolves explicit paths, parameterized routes,
 nearest tests, and repository boundary files (`development-intent-scope/v1`),
@@ -152,9 +161,11 @@ retains native TUI. That difference is classified in
 `preview-runtime-config-policy.json`; do not copy the gates into previews or
 change the classification as incidental drift cleanup.
 
-No CLI in this fleet exposes ACP (agent client protocol); print mode is the
-native structured-transport equivalent. Subscription auth is unaffected —
-headless inherits the same OAuth token env the pane uses.
+For the legacy `interactive-cli` adapters, print mode is the structured-transport
+equivalent (`google-executor-py` uses Antigravity/Gemini ACP natively, while
+`claude-executor-py` and `codex-executor-py` use their respective durable SDK/RPC
+executors). Subscription auth is unaffected — headless inherits the same OAuth
+token env the pane uses.
 
 Headless invariants (each traces to a live dev failure):
 

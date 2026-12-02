@@ -17,19 +17,28 @@ as `executionMode` in the start result:
   Codex `exec --json`, and agy `-p --output-format stream-json`), with turn
   continuity through that CLI's own resume handle. It is the default and only
   supported mode for `agy-cli`, whose TUI wedges under PTY injection. Opt in
-  for the others with `CLI_AGENT_{CLAUDE,CODEX}_HEADLESS=1`. No vendor here
-  offers ACP; print mode is the structured-transport equivalent.
+  for the others with `CLI_AGENT_{CLAUDE,CODEX}_HEADLESS=1`. For the legacy
+  `interactive-cli` adapters, print mode is the structured-transport equivalent;
+  for native protocol-level durable execution, use the CNCF Apache-2.0 Dapr
+  durable executor runtimes (`claude-executor-py`, `codex-executor-py`, and
+  `google-executor-py`, where `google-executor-py` speaks Antigravity/Gemini
+  ACP).
 
 ## Invariants
 
 - Preserve user-scoped subscription OAuth delivery through `cliAuth` and the
   session Secret path. Do not replace it with a provider API key or an SDK
-  client. Headless print mode runs the same binary under the same subscription
-  token, so the auth contract is unchanged.
-- Public `app-live` and `system-live` profiles are `dapr-mastra` (default for
-  new work), `dapr-agent-py`, `claude-code-cli`, `codex-cli`, and `agy-cli`.
-  Fixture-local `*-host` values are internal adapter mappings and must not be
-  caller input. `adk-agent-py` and `kimi-code-cli` are retired.
+  client on `interactive-cli` adapters (the durable `*-executor-py` runtimes
+  likewise default to `authMode: "user_subscription"` via `cliAuth` with
+  provider API keys stripped, and allow explicit opt-in `authMode: "api_key"`).
+  Headless print mode runs the same binary under the same subscription token,
+  so the auth contract is unchanged.
+- Public `app-live` and `system-live` DevelopmentRun builder profiles are
+  `codex-executor-py` (default post-M12 `#5630`), `claude-executor-py`,
+  `google-executor-py`, `dapr-mastra`, `dapr-agent-py`, `claude-code-cli`,
+  `codex-cli`, and `agy-cli`. Fixture-local `*-host` values are internal adapter
+  mappings and must not be caller input. `adk-agent-py` and `kimi-code-cli` are
+  retired.
 - In a persistent CLI profile, edit the seeded host checkout and run
   `wfb-development apply`, `observe`, or `verify`. The application reconstructs
   the parent DevelopmentRun and compiler-owned adapter from session identity.
