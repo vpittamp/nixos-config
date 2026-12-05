@@ -31,6 +31,8 @@ PanelWindow {
     property bool panelReady: false
     property bool herdrSpacesExpanded: false
     readonly property var panelScreen: root.panelHostScreen()
+    readonly property bool overChrome: root.panelOverChrome(panelScreen)
+    readonly property bool docked: root.dockedMode && !overChrome
     screen: panelScreen
     visible: root.panelVisible
     color: "transparent"
@@ -56,15 +58,16 @@ PanelWindow {
     anchors.top: true
     anchors.bottom: true
     anchors.right: true
-    exclusiveZone: root.dockedMode ? implicitWidth : 0
+    exclusiveZone: panelWindow.docked ? implicitWidth : 0
     // Overlay mode insets the content so the drop shadow has room; without a
     // mask that transparent band would still swallow clicks meant for the
     // window underneath (layer-shell input covers the whole surface).
     mask: Region { item: panelContentRoot }
     focusable: false
-    aboveWindows: root.dockedMode
+    // aboveWindows also writes the Wayland layer. Use a single binding so
+    // switching to overlay cannot send the panel behind the browser.
     WlrLayershell.namespace: "i3pm-runtime-panel"
-    WlrLayershell.layer: root.dockedMode ? WlrLayer.Top : WlrLayer.Overlay
+    WlrLayershell.layer: panelWindow.docked ? WlrLayer.Top : WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     function runtimePanelHasSessions() {
@@ -277,7 +280,7 @@ PanelWindow {
             panelDockedEnterAnim.stop();
             panelContentSlide.x = 0;
             panelContentRoot.opacity = 1;
-            if (root.dockedMode) {
+            if (panelWindow.docked) {
                 panelDockedEnterAnim.restart();
             } else {
                 panelOverlayEnterAnim.restart();
@@ -352,21 +355,21 @@ PanelWindow {
         // Overlay mode floats the panel: inset so the drop shadow has room
         // inside the layer-shell window (shadows clip at the window edge).
         // Docked mode reserves real screen space, so it stays flush + square.
-        anchors.margins: root.dockedMode ? 0 : 10
-        radius: root.dockedMode ? 0 : root.radiusFloat
+        anchors.margins: panelWindow.docked ? 0 : 10
+        radius: panelWindow.docked ? 0 : root.radiusFloat
         gradient: Gradient {
             GradientStop {
                 position: 0.0
-                color: Theme.panelAlt
+                color: panelWindow.overChrome ? Qt.alpha(Theme.panelAlt, 0.88) : Theme.panelAlt
             }
             GradientStop {
                 position: 1.0
-                color: Theme.bg
+                color: panelWindow.overChrome ? Qt.alpha(Theme.bg, 0.88) : Theme.bg
             }
         }
         border.color: colors.border
         border.width: 1
-        layer.enabled: !root.dockedMode && shadowCapable
+        layer.enabled: !panelWindow.docked && shadowCapable
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowBlur: 1.0
@@ -382,7 +385,7 @@ PanelWindow {
         }
 
         Rectangle {
-            visible: !root.dockedMode && !panelContentRoot.shadowCapable
+            visible: !panelWindow.docked && !panelContentRoot.shadowCapable
             anchors.fill: parent
             anchors.margins: -1
             radius: parent.radius + 1

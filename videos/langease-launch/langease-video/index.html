@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>LangEase Launch - First 5 Seconds</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #fbfbfe;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+      }
+      .bg-fill {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse at 50% 50%, #ffffff 0%, #f8faff 60%, #eef3fb 100%);
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .phrase-center {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+      }
+      .word-blue {
+        color: #388dfa;
+        font-size: 78px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        display: inline-block;
+      }
+      .word-dark {
+        color: #0f172a;
+        font-size: 78px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        display: inline-block;
+      }
+      .stage-container {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        perspective: 1200px;
+      }
+      .phrase-left {
+        position: absolute;
+        top: 495px;
+        left: 200px;
+        width: 480px;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        white-space: nowrap;
+        z-index: 5;
+      }
+      .phrase-right {
+        position: absolute;
+        top: 495px;
+        left: 1260px;
+        width: 320px;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        white-space: nowrap;
+        z-index: 5;
+        opacity: 0;
+      }
+      #word-books {
+        opacity: 0;
+      }
+      #word-language {
+        opacity: 0;
+      }
+
+      /* Perspective Dashboard Window */
+      #app-window {
+        position: absolute;
+        left: 170px;
+        top: 230px;
+        width: 1580px;
+        height: 780px;
+        pointer-events: none;
+        z-index: 2;
+        opacity: 0;
+        transform: rotateX(40deg);
+        transform-origin: 50% 85%;
+      }
+      .window-plane {
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(250, 252, 255, 0.96) 100%);
+        border: 2.5px solid #5aa2ff;
+        border-radius: 28px;
+        box-shadow: 0 0 45px rgba(90, 162, 255, 0.42), 0 25px 60px rgba(15, 23, 42, 0.08);
+        position: relative;
+        overflow: hidden;
+      }
+      .window-topbar {
+        height: 52px;
+        border-bottom: 1px solid rgba(226, 232, 240, 0.65);
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        padding: 0 28px;
+      }
+      .window-capsule {
+        width: 96px;
+        height: 22px;
+        background: #e2e8f0;
+        border-radius: 11px;
+      }
+      .window-center-panel {
+        position: absolute;
+        top: 75px;
+        left: 350px;
+        width: 880px;
+        height: 510px;
+        background: #ffffff;
+        border-radius: 18px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.03);
+        border: 1px solid rgba(226, 232, 240, 0.8);
+      }
+      .window-bottombar {
+        position: absolute;
+        bottom: 28px;
+        left: 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .window-help {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #334155;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .window-help svg {
+        width: 16px;
+        height: 16px;
+      }
+      .window-upgrade-btn {
+        width: 135px;
+        height: 38px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #0f172a;
+        font-size: 13px;
+        font-weight: 600;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      }
+
+      /* Folder Widget */
+      #folder-widget {
+        position: absolute;
+        left: 820px;
+        top: 410px;
+        width: 280px;
+        height: 240px;
+        z-index: 10;
+        opacity: 0;
+        transform: rotate(-3deg);
+      }
+      .folder-glow {
+        position: absolute;
+        bottom: -25px;
+        left: 25px;
+        width: 230px;
+        height: 55px;
+        background: rgba(13, 99, 248, 0.38);
+        filter: blur(28px);
+        border-radius: 50%;
+        pointer-events: none;
+      }
+      .folder-back-tab {
+        position: absolute;
+        top: -78px;
+        left: 0;
+        width: 280px;
+        height: 288px;
+        background: #0a62f4;
+        border-radius: 22px;
+        box-shadow: 0 12px 28px rgba(10, 98, 244, 0.28);
+      }
+      .folder-cards {
+        position: absolute;
+        top: -68px;
+        left: 10px;
+        width: 260px;
+        height: 220px;
+      }
+      .card-item {
+        position: absolute;
+        top: 0;
+        background: #ffffff;
+        border-radius: 14px;
+      }
+      .card-back {
+        left: 30px;
+        width: 215px;
+        height: 190px;
+        transform: rotate(5.5deg);
+        background: #f8fafc;
+        border: 1.5px solid #e2e8f0;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+        overflow: hidden;
+      }
+      .card-back-thumb {
+        position: absolute;
+        top: 20px;
+        right: 16px;
+        width: 52px;
+        height: 72px;
+        background: linear-gradient(135deg, #1e293b, #334155);
+        border-radius: 6px;
+      }
+      .card-middle {
+        left: 18px;
+        width: 225px;
+        height: 195px;
+        transform: rotate(1deg);
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+      }
+      .card-front {
+        left: 8px;
+        width: 230px;
+        height: 200px;
+        transform: rotate(-5deg);
+        background: #ffffff;
+        border: 1.5px solid #dbeafe;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.07);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        position: relative;
+      }
+      .card-front-inner {
+        position: absolute;
+        inset: 10px;
+        border: 1.5px solid #93c5fd;
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 8px;
+      }
+      .book-icon-svg {
+        width: 54px;
+        height: 42px;
+      }
+      .folder-front-flap {
+        position: absolute;
+        bottom: 30px;
+        left: 0;
+        width: 280px;
+        height: 175px;
+        background: linear-gradient(180deg, rgba(215, 235, 255, 0.72) 0%, rgba(45, 135, 252, 0.86) 38%, rgba(5, 82, 222, 0.99) 100%);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        clip-path: path('M 0,22 C 0,10 10,0 22,0 L 78,0 C 90,0 98,8 106,18 C 114,28 122,28 134,28 L 258,28 C 270,28 280,37 280,49 L 280,155 C 280,167 270,175 258,175 L 22,175 C 10,175 0,167 0,155 Z');
+        padding: 50px 22px 20px 22px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        position: relative;
+      }
+      .folder-label-title {
+        color: #ffffff;
+        font-size: 26px;
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+      }
+      .folder-label-subtitle {
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 500;
+        margin-top: 4px;
+        opacity: 0.95;
+      }
+      .folder-cog {
+        position: absolute;
+        bottom: 22px;
+        right: 22px;
+        width: 20px;
+        height: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .folder-cog svg {
+        width: 19px;
+        height: 19px;
+        fill: #ffffff;
+      }
+
+      /* Hand Cursor */
+      #cursor-hand {
+        position: absolute;
+        bottom: 58px;
+        right: -32px;
+        width: 82px;
+        height: 82px;
+        z-index: 25;
+        transform-origin: 30% 30%;
+        filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.15));
+        opacity: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="5"
+      data-width="1920"
+      data-height="1080"
+    >
+      <!-- Background fill child -->
+      <div id="bg" class="clip" data-start="0" data-duration="5" data-track-index="0">
+        <div class="bg-fill"></div>
+      </div>
+
+      <!-- Audio Track -->
+      <audio
+        id="bg-audio"
+        src="assets/audio_5s.mp3"
+        data-start="0"
+        data-duration="5"
+        data-track-index="10"
+        data-volume="1"
+      ></audio>
+
+      <!-- Scene 1: "Turn Books" (0.0s - 1.15s) -->
+      <section
+        id="scene-turn-books"
+        class="clip"
+        data-start="0"
+        data-duration="1.15"
+        data-track-index="1"
+      >
+        <div id="wrap-turn-books" class="phrase-center">
+          <span class="word-blue">Turn</span>
+          <span id="word-books" class="word-dark">Books</span>
+        </div>
+      </section>
+
+      <!-- Scene 2: "Audio" (1.10s - 2.15s) -->
+      <section
+        id="scene-audio"
+        class="clip"
+        data-start="1.10"
+        data-duration="1.05"
+        data-track-index="2"
+      >
+        <div id="wrap-audio" class="phrase-center">
+          <span class="word-blue" style="font-size: 84px;">Audio</span>
+        </div>
+      </section>
+
+      <!-- Scene 3: "Any language" -> Folder & "Instantly" -> App Window (2.10s - 5.00s) -->
+      <section
+        id="scene-main-stage"
+        class="clip"
+        data-start="2.10"
+        data-duration="2.90"
+        data-track-index="3"
+      >
+        <div class="stage-container">
+          <!-- Left phrase: Any language -->
+          <div id="phrase-any-lang" class="phrase-left" data-layout-allow-overlap="true">
+            <span id="word-any" class="word-blue">Any</span>
+            <span id="word-language" class="word-dark">language</span>
+          </div>
+
+          <!-- App Window in 3D perspective -->
+          <div id="app-window" data-layout-allow-overlap="true" data-layout-allow-occlusion="true">
+            <div class="window-plane">
+              <div class="window-topbar">
+                <div class="window-capsule"></div>
+              </div>
+              <div class="window-center-panel"></div>
+              <div class="window-bottombar">
+                <div class="window-help">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                  </svg>
+                  <span>Help &amp; Resources</span>
+                </div>
+                <div class="window-upgrade-btn">Upgrade Now</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Center Folder Widget -->
+          <div id="folder-widget" data-layout-allow-overlap="true" data-layout-allow-occlusion="true">
+            <div class="folder-glow"></div>
+            <div class="folder-back-tab"></div>
+            
+            <div class="folder-cards">
+              <div class="card-item card-back">
+                <div class="card-back-thumb"></div>
+              </div>
+              <div class="card-item card-middle"></div>
+              <div class="card-item card-front">
+                <div class="card-front-inner">
+                  <svg class="book-icon-svg" viewBox="0 0 48 38" fill="none" stroke="#0b63f8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M 24 33 C 18 30.5, 10 30.5, 4 33.5 L 4 9 C 10 6.5, 18 6.5, 24 9 Z"></path>
+                    <path d="M 24 33 C 30 30.5, 38 30.5, 44 33.5 L 44 9 C 38 6.5, 30 6.5, 24 9 Z"></path>
+                    <line x1="24" y1="9" x2="24" y2="33"></line>
+                    <line x1="9" y1="16" x2="17" y2="16"></line>
+                    <line x1="9" y1="22.5" x2="15" y2="22.5"></line>
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <div class="folder-front-flap">
+              <div class="folder-label-title">Folder</div>
+              <div class="folder-label-subtitle">Open access</div>
+              <div class="folder-cog">
+                <svg viewBox="0 0 24 24">
+                  <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
+                  <path fill-rule="evenodd" clip-rule="evenodd" d="M10.8 2.05a1.2 1.2 0 0 1 2.4 0l.2.82a1.2 1.2 0 0 0 1.23.89l.84-.07a1.2 1.2 0 0 1 1.7 1.7l-.07.84a1.2 1.2 0 0 0 .89 1.23l.82.2a1.2 1.2 0 0 1 0 2.4l-.82.2a1.2 1.2 0 0 0-.89 1.23l.07.84a1.2 1.2 0 0 1-1.7 1.7l-.84-.07a1.2 1.2 0 0 0-1.23.89l-.2.82a1.2 1.2 0 0 1-2.4 0l-.2-.82a1.2 1.2 0 0 0-1.23-.89l-.84.07a1.2 1.2 0 0 1-1.7-1.7l.07-.84a1.2 1.2 0 0 0-.89-1.23l-.82-.2a1.2 1.2 0 0 1 0-2.4l.82-.2a1.2 1.2 0 0 0 .89-1.23l-.07-.84a1.2 1.2 0 0 1 1.7-1.7l.84.07a1.2 1.2 0 0 0 1.23-.89l.2-.82Z"/>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Hand Cursor -->
+            <div id="cursor-hand" data-layout-allow-overlap="true">
+              <svg viewBox="0 0 90 90" width="82" height="82" fill="none">
+                <g transform="rotate(35 45 45)">
+                  <path d="M 27 75 C 19 67 19 53 23 41 C 25 33 33 31 37 37 C 39 27 49 25 53 32 C 57 24 67 24 70 31 C 73 27 81 30 81 38 C 83 50 79 65 73 75 C 63 81 39 81 27 75 Z" fill="#ffffff" stroke="#003592" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+                  <line x1="39" y1="45" x2="39" y2="63" stroke="#003592" stroke-width="3.5" stroke-linecap="round"/>
+                  <line x1="53" y1="41" x2="53" y2="63" stroke="#003592" stroke-width="3.5" stroke-linecap="round"/>
+                  <line x1="67" y1="45" x2="67" y2="63" stroke="#003592" stroke-width="3.5" stroke-linecap="round"/>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Right phrase: Instantly -->
+          <div id="phrase-instantly" class="phrase-right" data-layout-allow-overlap="true">
+            <span class="word-blue">Instantly</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // -------------------------------------------------------------
+      // Scene 1: "Turn Books" (0.00s - 1.10s)
+      // -------------------------------------------------------------
+      // "Books" appears next to "Turn" at 0.25s
+      tl.fromTo(
+        "#word-books",
+        { opacity: 0, x: 22 },
+        { opacity: 1, x: 0, duration: 0.26, ease: "power2.out" },
+        0.25
+      );
+
+      // "Turn Books" exits at 0.85s
+      tl.to("#wrap-turn-books", { opacity: 0, scale: 0.92, duration: 0.24, ease: "power2.in" }, 0.85);
+
+      // -------------------------------------------------------------
+      // Scene 2: "Audio" (1.10s - 2.15s)
+      // -------------------------------------------------------------
+      tl.fromTo(
+        "#wrap-audio",
+        { opacity: 0, scale: 1.12 },
+        { opacity: 1, scale: 1.0, duration: 0.30, ease: "power2.out" },
+        1.12
+      );
+      tl.to("#wrap-audio", { opacity: 0, scale: 0.90, duration: 0.22, ease: "power2.in" }, 1.85);
+
+      // -------------------------------------------------------------
+      // Scene 3: "Any language" -> Folder -> Cursor -> App Window (2.10s - 5.00s)
+      // -------------------------------------------------------------
+      // "Any" enters centered (center of 1920 is 960; phrase-left is left:200, so x:510 centers it)
+      tl.fromTo(
+        "#phrase-any-lang",
+        { opacity: 0, scale: 1.1, x: 510 },
+        { opacity: 1, scale: 1.0, x: 510, duration: 0.28, ease: "power2.out" },
+        2.15
+      );
+
+      // "language" appears next to "Any" at 2.45s
+      tl.fromTo(
+        "#word-language",
+        { opacity: 0, x: 22 },
+        { opacity: 1, x: 0, duration: 0.26, ease: "power2.out" },
+        2.45
+      );
+
+      // At 3.08s: "Any language" slides left to x:0, "Any" becomes dark navy
+      tl.to("#phrase-any-lang", { x: 0, duration: 0.44, ease: "power3.out" }, 3.08);
+      tl.to("#word-any", { color: "#0f172a", duration: 0.35, ease: "power2.out" }, 3.08);
+
+      // "Instantly" slides in on the right
+      tl.fromTo(
+        "#phrase-instantly",
+        { opacity: 0, x: 45 },
+        { opacity: 1, x: 0, duration: 0.44, ease: "power3.out" },
+        3.08
+      );
+
+      // Folder pops in at center
+      tl.fromTo(
+        "#folder-widget",
+        { scale: 0, y: 40, opacity: 0 },
+        { scale: 1, y: 0, opacity: 1, duration: 0.52, ease: "back.out(1.5)" },
+        3.08
+      );
+
+      // At 3.65s: Hand cursor slides in from bottom-right towards folder edge
+      tl.fromTo(
+        "#cursor-hand",
+        { x: 150, y: 130, opacity: 0 },
+        { x: 0, y: 0, opacity: 1, duration: 0.44, ease: "power2.out" },
+        3.65
+      );
+
+      // At 4.12s: Hand cursor clicks down and releases
+      tl.to("#cursor-hand", { scale: 0.82, duration: 0.08, ease: "power1.in" }, 4.12);
+      tl.to("#cursor-hand", { scale: 1.0, duration: 0.12, ease: "power1.out" }, 4.20);
+
+      // Folder micro-bounce on click
+      tl.to("#folder-widget", { scale: 0.96, duration: 0.08, ease: "power1.in" }, 4.12);
+      tl.to("#folder-widget", { scale: 1.0, duration: 0.16, ease: "back.out(2)" }, 4.20);
+
+      // At 4.20s: Left and right phrases fade out
+      tl.to(
+        ["#phrase-any-lang", "#phrase-instantly"],
+        { opacity: 0, duration: 0.28, ease: "power2.in" },
+        4.20
+      );
+
+      // At 4.25s: Perspective App Window scales up into background
+      tl.fromTo(
+        "#app-window",
+        { opacity: 0, scale: 0.70, y: 90 },
+        { opacity: 1, scale: 1.0, y: 0, duration: 0.70, ease: "power3.out" },
+        4.25
+      );
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
