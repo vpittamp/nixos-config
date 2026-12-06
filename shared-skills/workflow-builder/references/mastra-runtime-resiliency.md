@@ -57,3 +57,30 @@ Transient provider capacity refusals (HTTP `429` and `529`) use a durable
   exceed the 16 MiB Dapr payload ceiling fail cleanly and report the exact
   offending file path and size in MiB so callers and builders can exclude
   oversized artifacts instead of guessing from a generic transport error.
+
+## Multi-Protocol Preview Egress (`#5794`)
+
+- When `PREVIEW_RUNTIME_EGRESS_URL` (or `MASTRA_PREVIEW_LLM_GATEWAY=true`) is
+  active, `services/dapr-mastra/src/domain/preview-egress.ts` routes all five
+  brokered providers (`anthropic`, `openai`, `googleai`, `kimi`, `zai`) natively
+  through `http://preview-runtime-egress.workflow-builder.svc.cluster.local:7000`
+  (`<egressBase>/v1` for Anthropic, OpenAI, Kimi, and ZAI; `<egressBase>/v1beta`
+  for Google Gemini) with inert `preview-broker-inert` credentials when no local
+  provider key is present — real provider keys never enter previews.
+- Fails closed with `TerminalModelFailure` on unbrokered providers
+  (`preview-egress-provider-unbrokered`) or invalid/non-root egress base URLs.
+- Hot-reload drain hardening (`#5784`/`#5770`) prevents drain deadlocks during
+  preview source sync and verifies applied generations cleanly on stop/dispatch.
+
+## Preview Workspace Cutover (`#5794`)
+
+- Inside previews (`PREVIEW_HOST_RUNTIMES_DISABLED=true`, where host OpenShell
+  does not exist), `src/lib/domain/preview-workspace-runtime.ts` automatically
+  resolves workspace-needing `dapr-mastra` sessions and workflow children to
+  `dapr-mastra-local` (`executionClass: "dapr-agent-py-local"` in
+  `runtime-registry.json`), executing tools on a preview-local `sandbox-executor`
+  pod via `/executor/exec` while keeping the same `dapr-mastra-harness` brain.
+- Brain-only sessions (`builtinTools: []` with no repositories, development
+  workspace, factory repo context, sandbox/workspaceRef, enabled skills, context
+  attachments, or checkpoint restore) remain zero-pod on `dapr-mastra`. Outside
+  previews, runtime routing is unchanged.

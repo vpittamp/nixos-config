@@ -1,4 +1,4 @@
 interface:
   display_name: "Preview Environments"
-  short_description: "Operate canonical dev previews and DevelopmentRuns."
-  default_prompt: "Use $preview-environments to launch or inspect one exact dev PreviewEnvironment, operate its canonical host-owned DevelopmentRun through typed UI or MCP commands, follow bounded logs/traces/prompt/tool output, verify policy-owned delivery, and prove sealed evidence plus signed 12-check teardown."
+  short_description: "Operate dev previews, workspace attach, and DevelopmentRuns."
+  default_prompt: "Use $preview-environments to launch, RefSeed (pr/<n> or branch/<name>), or inspect one exact dev PreviewEnvironment with server-side waitFor; attach live preview workspaces (attach_preview_workspace / pnpm preview:attach) for delta hot-reload, reversible-prepare verify, and digest-bound deliver, or operate canonical DevelopmentRuns; and prove sealed evidence plus signed 12-check teardown."

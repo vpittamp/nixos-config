@@ -1,124 +1,123 @@
 ---
 name: preview-environments
-description: "Operate and prove Workflow Builder PreviewEnvironment lifecycles and canonical DevelopmentRuns on the dev cluster. Use for Previews inventory, system-live/app-live/candidate profiles, target selection, Dapr Agents or CLI builders, HMR, DevelopmentOutput, MCP development_run tools, checkpoint/fork/handoff/reproduce, delivery receipts, sleep/wake, durable evidence, and signed 12-check teardown. Use workflow-builder for ordinary workflows, gitops for persistent delivery, and software-factory for the Delivery Board cards that bind these previews."
+description: "Operate and prove Workflow Builder PreviewEnvironment lifecycles, live preview workspace attach (PreviewWriteLease, attach_preview_workspace, pnpm preview:attach), unified RefSeed (pr/<n> & branch/<name>), and canonical DevelopmentRuns on dev. Use for Previews inventory, system-live/app-live/candidate profiles, delta hot-reload sync, durable MinIO overlay rehydration, reversible-prepare verify, digest-bound deliver, zero-credential preview_broker egress, server-side waitFor, sleep/wake, sealed evidence, and signed 12-check teardown. Use workflow-builder for ordinary workflows, gitops for persistent delivery, and software-factory for Delivery Board cards."
 ---
 
 # Preview Environments
 
 `PreviewEnvironment` is the only user-facing isolated development environment.
-`DevelopmentRun` is the only agent-assisted development control path. The run
-is host-owned; the application under test and its receivers run in the dev
-vCluster. Do not create a second workflow, session, source transport, or UI path
-for preview development.
+Two peer development paths operate on a Ready user-owned preview under one
+unified **`PreviewWriteLease`** single-writer ledger (`preview_write_leases`,
+monotonic `leaseEpoch`, holder kinds `session | cli_worktree | development_run |
+head_seed`):
+
+1. **Live Preview Workspace Attach** — interactive MCP tools
+   (`attach_preview_workspace`, `sync_preview_workspace`, `run_preview_command`,
+   `verify_preview_workspace`, `deliver_preview_workspace`,
+   `detach_preview_workspace`, `restore_preview_baseline`) and local CLI
+   (`pnpm preview:attach <preview> [--watch]`) for fast (~1s) delta hot-reload,
+   warm detach, reversible-prepare verify, and digest-bound delivery.
+2. **Canonical `DevelopmentRun`** (`development_run_*`) — the host-owned
+   autonomous/evaluated build workflow, which itself runs on the same shared
+   `PreviewWriteLease`, `PreviewSourceSync`, `PreviewVerificationSuite`, and
+   `PreviewDelivery` primitives (`#5790`).
+
+The host owns orchestration and credentials; the application under test and its
+receivers run in the dev vCluster. Do not create a side workflow, transport, or
+unleased mutation path.
 
 ## Start From Current Sources
 
-Read the current versions of:
+Read current docs and contracts before acting:
+- Workflow Builder: `docs/{preview-environments,preview-environment-agent-development,host-preview-development-lifecycle,dev-sync-normalization,credential-boundary,execution-evidence}.md`
+- stacks: `docs/{preview-environment-architecture,preview-environment-runbook,capacity-management}.md`
+- References: [Preview Workspace Attach & Egress contract](references/preview-workspace-attach-contract.md) and [DevelopmentRun contract](references/development-run-contract.md)
 
-- Workflow Builder `docs/preview-environments.md`
-- Workflow Builder `docs/preview-environment-agent-development.md`
-- Workflow Builder `docs/host-preview-development-lifecycle.md`
-- Workflow Builder `docs/execution-evidence.md`
-- stacks `docs/preview-environment-architecture.md`
-- stacks `docs/preview-environment-runbook.md`
-- stacks `docs/capacity-management.md`
-- this skill's [DevelopmentRun contract](references/development-run-contract.md)
-
-Then inspect current target/service catalogs, runtime registry, effective APM
-packages, workflow fixture, adapters, CRD, runner, policy, pins, and live
-receipts. Do not rely on remembered services, digests, versions, capacity, run
-IDs, or timings.
+Inspect current service catalogs, runtime registry, effective APM packages,
+adapters, CRD, policy, pins, and live receipts. Do not rely on remembered
+services, digests, versions, capacity, run IDs, or timings.
 
 ## Authority Model
 
-- `PreviewEnvironment` status is lifecycle truth. SEA is the only privileged
-  physical executor. Kueue is the one physical capacity ledger.
-- Workflow Builder compiles and persists the immutable ChangeSet, Generation,
-  DevelopmentPlan, and coordinate-free DevelopmentExecution.
-- The compiler selects `prepare`, `apply`, `observe`, `verify`, `deliver`, and
-  `cleanup` adapters. Callers never name adapters or arbitrary commands.
-- The host derives repositories, full revisions, workspace, identities,
-  credentials, policy, agent/APM configuration, and delivery coordinates.
-- The broker re-reads the live immutable tuple before every boundary crossing;
-  the preview validates the minted leaf and tuple independently.
-- Dapr owns durable workflow state. Receivers own source-generation and health
-  receipts. The delivery adapter owns GitHub writes. Tekton and ArgoCD own
+- `PreviewEnvironment` status is lifecycle truth; SEA is the only privileged
+  physical executor; Kueue is the one physical capacity ledger.
+- Workflow Builder compiles and persists immutable ChangeSet, Generation,
+  DevelopmentPlan, and coordinate-free DevelopmentExecution; the compiler
+  selects `prepare`, `apply`, `observe`, `verify`, `deliver`, and `cleanup`
+  adapters (callers never name adapters or arbitrary commands).
+- The host derives repos, full revisions, workspace, identities, credentials,
+  policy, agent/APM config, and delivery coordinates; the broker re-reads the
+  live immutable tuple before every boundary crossing and the preview validates
+  the minted leaf independently.
+- Dapr owns durable workflow state; receivers own source-generation and health
+  receipts; the delivery adapter owns GitHub writes; Tekton and ArgoCD own
   persistent build and deployment.
-- Presentation and agents never receive namespaces, pod addresses, database
-  URLs, NATS subjects, preview credentials, kubeconfigs, GitHub write targets,
-  or provider secrets.
+- Presentation and agents never receive namespaces, pod addresses, DB URLs,
+  NATS subjects, preview credentials, kubeconfigs, GitHub write targets, or
+  provider secrets.
 
 ## Choose A Profile
 
 | Need                                                             | Profile              |
 | ---------------------------------------------------------------- | -------------------- |
 | Namespaced stacks and application changes in one generation      | `system-live`        |
-| Application HMR or a pull-request preview                        | `app-live`           |
+| Application HMR, live attach, or PR/branch preview               | `app-live`           |
 | Immutable namespaced stacks validation                           | `manifest-candidate` |
 | Talos, CNI/CSI, host network/storage, Tailscale, or argocd-agent | `host-candidate`     |
 
-`host-candidate` uses a disposable physical cluster. Hub management, Source
-Hydrator, and GitOps Promoter changes have no vCluster preview lane.
-
-Public exposure and compute capacity are independent. A public preview consumes
-one origin from the current public pool; a headless preview consumes none.
-Choose headless when browser or callback exposure is unnecessary, but never
-present origin availability as proof that Kubernetes capacity exists.
+`host-candidate` uses a disposable physical cluster; hub management, Source
+Hydrator, and GitOps Promoter changes have no vCluster preview lane. Public
+origins and compute capacity are independent: a public preview consumes one
+origin from the pool while headless consumes none, and origin availability
+never proves Kubernetes capacity exists.
 
 ### Adaptive capacity
 
-SEA compiles an immutable plan from the selected profile, services, execution
-concurrency, and margin. One synthetic Kueue Workload reserves that exact shape
-on physical dev; it does not launch pods. Provisioning begins only after Kueue
-admission and a forced-fresh capacity-observer headroom check.
-
-Use `/workspaces/<slug>/capacity/debug` to explain versions, decision inputs,
-exact reservations, materialized and observed usage, queue arithmetic, node
-headroom, PSI, lifecycle timers, and raw evidence. For cluster-wide quota,
-cohort, PSI, right-sizing, or concurrency work, use `kubernetes-capacity`.
-
-Pressure may accelerate evidence-gated sleep of idle previews, but it cannot
-terminate active or protected work. Observer failure is never permission to
-reclaim. Treat total preview objects, awake capacity, public origins, and exact
-Kueue admission as separate limits.
-
-Preview vClusters are not an evaluation execution lane. Canonical evaluation
-campaigns, ordinary subject children, and scorer harnesses execute on physical
-dev through the `benchmark-eval` ledger. They share capacity-observer signals
-with previews but not lifecycle authority, reservations, or product read
-models. Use `evaluations` for campaign scores and trace-derived usage.
+SEA compiles an immutable plan from profile, services, concurrency, and margin;
+one synthetic Kueue Workload reserves that shape on physical dev, and
+provisioning starts only after Kueue admission plus a forced-fresh
+capacity-observer headroom check. Inspect `/workspaces/<slug>/capacity/debug`
+for reservations, queue arithmetic, headroom, PSI, and timers (use
+`kubernetes-capacity` for cluster quota/policy). Pressure may accelerate
+evidence-gated sleep of idle previews, never terminate active or protected work;
+observer failure is never permission to reclaim. Preview vClusters are not an
+evaluation lane: canonical evaluation campaigns execute on physical dev under
+`benchmark-eval` (use `evaluations`).
 
 ### Source-baseline clamp
 
-A hot-reload receiver seeds its workspace from the pinned `workflow-builder-dev`
-image's BAKED source, so that revision — not repository HEAD — is the only
-source a preview can truthfully serve. A default launch therefore resolves
-`sourceRevision` to the dev image's baked revision
-(`WORKFLOW_BUILDER_DEV_IMAGE_SOURCE_REVISION`, published in the image-pins
-ConfigMap and pinned on the preview-control broker). An explicit
-`sourceRef`/`sourceRevision` that resolves elsewhere is refused with
-`source-baseline-mismatch`, and SEA preflight carries the
-`dev-image-source-revision-mismatch` backstop for callers that bypass the host
-resolver.
+Hot-reload receivers seed from the pinned `workflow-builder-dev` image's BAKED
+source, so default launches clamp `sourceRevision` to
+`WORKFLOW_BUILDER_DEV_IMAGE_SOURCE_REVISION` (in image-pins ConfigMap and
+broker). Non-RefSeed `sourceRef`/`sourceRevision` values resolving elsewhere
+refuse with `source-baseline-mismatch` (SEA backstop
+`dev-image-source-revision-mismatch`). Treat that refusal as correct: unmodified
+files missing from the baked image cause route 500s. Rebuild and repin
+`workflow-builder-dev` (or use RefSeed below) instead of relaunching.
 
-Treat that refusal as correct: without the clamp, every file changed between
-the image revision and HEAD that the builder does not itself edit is simply
-ABSENT from the receiver (digest delivery never re-sends unmodified files), so
-routes 500 on missing imports and browser evidence can never be captured. The
-fix is to rebuild and repin `workflow-builder-dev` for the wanted revision, not
-to relaunch.
+### Unified RefSeed (PR & Branch Previews) and the Warm Pool
 
-### PR-head previews and the warm pool
-
-The one sanctioned way to run un-merged code in a preview without the
-acceptance replay is `sourceRef: "pr/<n>"` (same-repo open PR, no `preview`
-label): the broker boots the cold app-live parent at the baked baseline and
-then full-tree seeds the PR head through the same step the labeled lane uses.
-The preview is Ready only when its projected `seed.state` is `seeded`
-(`seeding` and `seed-failed` are not Ready); no immutable images, replay,
-receipt, or `preview/*` status are produced. Plain branch/SHA refs stay
-clamped; `pr/<n>` plus `sourceRevision`, or system-live plus a PR ref, is
-refused before any generation exists.
+The sanctioned way to load un-merged code into an `app-live` preview without
+rebuilding `workflow-builder-dev` is unified **RefSeed** (`#5788`):
+- **At launch:** pass `sourceRef: "pr/<n>"` (or `"pull/<n>"` for an open
+  same-repo PR) OR `"branch/<name>"` (valid git branch name). The broker boots
+  at the baked baseline and delta-seeds the ref head into selected services.
+- **Post-boot:** call `seed_preview_environment` (`name`, `sourceRef`) on a
+  Ready user-owned preview (acquires a `head_seed` lease, cleanly hands over any
+  idle `host-dev` adoption `#5797`, delta-seeds from GitHub, releases lease).
+- **Re-seeding:** call `reseed_preview_environment` to pull a newer pushed head
+  (`started | queued | unchanged`; refused when slept, unseeded, wrong
+  generation, or `write-lease-held`).
+- Readiness requires `seed.state === "seeded"` (and `seed.fixture.state ===
+  "prepared"` when `acceptanceFixture` is set). `acceptanceFixture` works on
+  both `pr/<n>` and `branch/<name>` launches (must include `workflow-builder`).
+- User-owned `pr/<n>` and `branch/<name>` previews CAN attach a
+  `PreviewWriteLease` or `DevelopmentRun` (branching delivery from the seeded
+  head `baseSha`). Reserved automation `pr-<N>` previews and `mode:
+  "reconciled"` previews remain strictly immutable (`403
+  preview_reserved_pr_immutable` / `preview_reconciled_immutable`). Bare SHAs or
+  non-RefSeed refs stay clamped (`source-baseline-mismatch`); `system-live` +
+  RefSeed or `pr/<n>` + `sourceRevision` is refused before creation.
 
 A factory-shaped single-receiver ephemeral **public** warm pool (owner
 `automation/preview-warm-pool`, `PREVIEW_WARM_POOL_SIZE=1`, `ephemeral`,
@@ -126,51 +125,79 @@ A factory-shaped single-receiver ephemeral **public** warm pool (owner
 the current baked baseline and catalog digest; `wfb#5370`, `stacks#17901`) lets
 a matching interactive or factory `app-live` launch adopt a Ready member in
 seconds instead of a 5–12 min cold boot. Adoption is a single owner-transfer
-PATCH fenced on the member's `resourceVersion`, admitted by the CRD only
-warm-pool→user and only once; an adopted preview keeps the member's name, TTL,
-and propagated `publicOrigin` — read `adoption.member` from the launch response
-and poll that name. Because the warm member holds a public origin, origin-demand
-yield is gated on an awake Ready CR with a live `publicOrigin` so an
-unallocated or booting warm member cannot block real public launches. Members
-at a stale baseline/catalog digest or past `replaceBeforeExpiry` are torn down,
-never reused; the single-flight lane (Postgres advisory lock, one launch per
-tick, 5 min cooldown, cold-boot fallback) replenishes only with capacity
-headroom. If more than one warm member appears or a launch returns
-`preview_service_unavailable`, set `PREVIEW_WARM_POOL_SIZE=0` in stacks first
-and investigate — do not delete members by hand.
+PATCH fenced on `resourceVersion` (warm-pool→user, once); read `adoption.member`
+and wait on that name. Origin-demand yield gates on an awake Ready CR with a
+live `publicOrigin`. Stale or expiring members are torn down, never reused
+(Postgres advisory lock, 1 launch/tick, 5m cooldown, cold-boot fallback). If
+>1 warm member appears or `preview_service_unavailable` occurs, set
+`PREVIEW_WARM_POOL_SIZE=0` in stacks first — do not delete members by hand.
 
 ## Canonical Flow
 
-1. Discover services and targets with `list_preview_services`, then inspect
-   `list_preview_environments`.
-2. Launch a `system-live` or `app-live` PreviewEnvironment with the typed MCP or
-   UI surface. The server resolves full revisions and policy.
-3. Poll `get_preview_environment` until that exact generation is Ready. For
-   cold-start work, inspect `bootSeconds` and `preview-boot-telemetry/v1`; use
-   its `controlPlane`, `argoCD`, `workloads`, `auth`, and `exposure` totals
-   before drilling into raw step timings.
-4. Call `development_run_start` with the environment name, intent, selected
-   target IDs, and optional public builder profile.
-   The canonical planning workflow deterministically resolves explicit paths,
-   routes, nearest tests, and boundary files (`development-intent-scope/v1`)
-   and seeds a deterministic per-main-SHA cached repo graph
-   (`<work_dir>/.code-graph/{graph,manifest}.json`, `#5375`); broad scopes
-   widen only for a named unresolved dependency.
-5. Use only `development_run_list`, `development_run_get`,
-   `development_run_apply`, `development_run_follow_output`,
-   `development_run_submit`, and `development_run_cancel`.
-6. Use `development_run_checkpoint`, `development_run_fork`,
-   `development_run_handoff`, or `development_run_reproduce` when needed. They
-   operate on the same run and provenance. Fork must restore the selected
-   pushed checkpoint atomically before the first model turn and expose the
-   expected base/restored SHA plus scope evidence.
-7. After the terminal telemetry grace (`run-archive` sweeps every **60s** with
-   a **30s** telemetry grace, `#5377`, and applies `v3` `wfb_cuse_v1`
-   redaction, `#5366`), verify sealed evidence through
-   `list_execution_evidence`, `get_execution_evidence`, and one bounded package
-   part or telemetry query.
-8. Re-read the preview generation, request typed teardown, and poll
-   `get_preview_teardown_status` until all 12 checks pass.
+1. Inspect `list_preview_services` and `list_preview_environments` (which
+   project `receiverMode: baked | adopted-active | adopted-dirty`,
+   `activeWriteLease`, and `idle` owners including `lease`).
+2. Launch `app-live` (`launch_preview_environment`, optional RefSeed/fixture) or
+   `system-live` (`launch_system_preview_environment`). The server resolves
+   revisions and policy.
+3. Wait server-side with `get_preview_environment` + **`waitFor: "ready"`**
+   (or `seeded`, `fixture-prepared`, `failed`, `terminal`; `waitSeconds` 1–30s,
+   5s interval; `wait.reached: false` is never success) instead of manual
+   polling. For cold starts, inspect `bootSeconds` and `preview-boot-telemetry/v1`.
+4. **Choose one lease-exclusive development lane** (never both concurrently):
+   - **Live Workspace Attach (interactive/CLI inner loop):**
+     - Attach via `attach_preview_workspace` (`session` | `cli_worktree`; admin
+       `forceTakeover: true` + `takeoverReason` on `409 lease-held`) or locally
+       `pnpm preview:attach <preview> [--services ...] [--watch]` (`WFB_HOST_URL`
+       / `WFB_API_TOKEN`, short-lived `wfb_plse_v1` lease tokens on
+       `/api/preview-leases/*`, 150ms watch debounce, 10m renew).
+     - Sync via `sync_preview_workspace` (`files` or `session_workspace`,
+       default `mode: "merge"`): unified `PreviewSourceSync` delta sync
+       (`.dev-sync-delta-v1.json`, CAS `expectedTreeSha256` with 1-retry on
+       `409 tree-digest-mismatch`, 64 MiB compressed / 256 MiB expanded ceilings
+       `#5803`, verify-artifact exclusion `#5800`, auto `deps` reconcile).
+       Every sync persists a cumulative SHA-256-verified tarball in MinIO
+       (`preview_source_state`, `#5789`/`#5791`) that auto-rehydrates across
+       sleep/wake and receiver restarts (`GET /api/internal/preview-control/source-overlay`,
+       `/healthz` `rehydrationState`).
+     - Run catalog-allowlisted commands (`deps`, `migrate`, `test`,
+       `seed-catalog`) via `run_preview_command`.
+     - Verify via `verify_preview_workspace` (default `freezePolicy:
+       "reversible-prepare"` aborts prepare lock before running checks so
+       receivers stay writable; mid-verify edits persist `status: "blocked"` /
+       `source-mutated-during-verify`; `preview_verify_no_checks_configured`
+       returns `allowedCommands` per service `#5797`).
+     - Deliver via `deliver_preview_workspace` (`expectedAppliedDigest`,
+       `target.kind: "new-branch" | "pull-request" | "bound-branch"`, explicit
+       `baseSha`, default `freezeOnDeliver: "abort"` vs `"commit"`; re-verifies
+       live tree under prepare lock — `409 preview_delivery_verification_required`
+       / `409 preview_delivery_source_drifted`).
+     - Detach via `detach_preview_workspace` (default `restoreBaseline: false`
+       keeps receivers warm in `adopted-dirty`). Explicit
+       `restore_preview_baseline` returns receivers to `baked` and clears
+       durable overlays — allowed on unseeded, `branch/<name>`, and failed-seed
+       user previews (`#5797`), refused `409 preview_baseline_pr_seeded` on
+       active `pr/<n>` / reserved `pr-<N>` (use `reseed_preview_environment`),
+       and refused `400 preview_baseline_partial_restore_unsupported` on a
+       partial `services` subset (omit `services` or pass all deployed services).
+   - **Canonical `DevelopmentRun` (autonomous/evaluated host run):**
+     - Call `development_run_start` (deterministic `development-intent-scope/v1`
+       and cached repo graph `<work_dir>/.code-graph/{graph,manifest}.json`,
+       `#5375`).
+     - Follow with `development_run_get` using **`view: "summary"`** (<4 KB) and
+       **`waitFor`** (run state or `"isFinal"`, max 30s) plus
+       `development_run_follow_output`. Use `development_run_{submit,cancel,checkpoint,fork,handoff,reproduce}`
+       as needed (`development_run_apply` is recovery-only; there is no
+       `development_run_verify`). Fork atomically restores the pushed checkpoint
+       before turn 1.
+5. After terminal telemetry grace (`run-archive` 60s sweep / 30s grace `#5377`,
+   `v3` `wfb_cuse_v1` redaction `#5366`), verify sealed evidence via
+   `list_execution_evidence`, `get_execution_evidence`, and one bounded part or
+   telemetry query.
+6. Release active leases/runs, re-read the preview generation, call
+   `teardown_preview_environment`, and wait server-side with
+   `get_preview_teardown_status` + **`waitFor: "complete"`** until all 12
+   signed absence checks pass.
 
 Honor server-issued next actions, typed failures, refresh delays, cursors, and
 generation fences. Generic workflow start, continuation, and promotion tools
@@ -239,7 +266,7 @@ Fixture-local `*-host` identifiers are internal mappings, not caller input.
 Pydantic preview runtime. General Pydantic AI skills remain valid for unrelated
 upstream applications; they are not Workflow Builder runtime authority.
 
-### Durable executor builders
+### Durable executor builders, `preview_broker` egress, and workspace cutover
 
 - `claude-executor-py`, `codex-executor-py`, and `google-executor-py` supervise
   `wfb-development watch` inside their pod lifespan (`#5598`, skipped on Tier A
@@ -249,6 +276,22 @@ upstream applications; they are not Workflow Builder runtime authority.
 - Shell-free browser critic and baseline-capture agents route onto standing
   Tier A warm shared harnesses (`*-executor-harness`) via
   `runtimeIsolation: "auto"` (`#5612`, 0-Sandbox dispatch).
+- **Zero-credential preview egress (`authMode: "preview_broker"`, `#5781`/`#5792`/`#5795`):**
+  inside a preview (`PREVIEW_RUNTIME_EGRESS_URL`), headless durable executors
+  (never `interactiveTerminal` CLIs) auto-default omitted/`user_subscription`
+  authMode to `"preview_broker"`, receiving inert key `preview-broker-inert` and
+  `http://preview-runtime-egress.workflow-builder.svc.cluster.local:7000`
+  (stripping OAuth/API keys; fail-closed 403 outside preview).
+  `google-executor-py` runs a pure-Python native Gemini `/v1beta/models/*`
+  runner under Restricted PSS without the `agy` binary (`#5795`). `dapr-mastra`,
+  `dapr-agent-py`, `cua-agent-py`, and `browser-use-agent` also route natively
+  over `preview-runtime-egress:7000` (`#5793`/`#5794`/`#5795`).
+- **Preview workspace cutover (`#5794`):** when
+  `PREVIEW_HOST_RUNTIMES_DISABLED=true`, workspace-needing `dapr-mastra` ->
+  `dapr-mastra-local` (`executionClass: "dapr-agent-py-local"`) and
+  `dapr-agent-py` -> `dapr-agent-py-local` execute tools in a preview-local
+  `sandbox-executor` pod while brain-only sessions (`builtinTools: []`, no
+  repo/sandbox/skill/attachment/checkpoint workspace) remain zero-pod.
 
 Official CLI pods, OAuth files, native hooks, transcripts, and MCP sessions stay
 on physical dev. Persistent sessions edit the host checkout and invoke
@@ -292,97 +335,61 @@ for deployed proof. Never hot-patch an existing durable workflow.
 
 ## Output And Evidence
 
-Start diagnosis with `development_run_get` and
-`development_run_follow_output`, not Kubernetes. DevelopmentOutput supports:
-
-```text
-process-log compiler-diagnostic health trace prompt-content tool-content
-metric browser-console browser-network deployment
-```
-
-Reads are bounded and cursor-based. Cursors are fenced to the run generation
-and selected signals. Preserve prompt and tool content; mask only
-credential-shaped fields and embedded credential values (`v3` `wfb_cuse_v1`
-redaction, `#5366`). Direct runs also expose caller verification-route
-observation (`#5439`) so callers can inspect verified preview routes through
-the canonical contract rather than ad-hoc probing.
-
-For browser-required work, verify screenshots or named observations appear
-while the session remains active. CLI supervisors periodically upload and
-deduplicate new proof; Dapr Agent sessions persist it after browser tool calls.
-Final recording closure and evidence sealing (`run-archive` 60s sweep / 30s
-telemetry grace, `#5377`) are additional terminal steps.
-
-Use direct pod, SEA, or receiver logs only after bounded product evidence shows
-a specific gap. Terminal host and legacy preview-local runs seal separately as
-`wfb.execution-evidence/v2`. Evidence is durable; preview runtime state,
-logical product data, NATS state, and mutable workspaces are disposable.
+Start diagnosis with `development_run_get` (`view: "summary"`) and
+`development_run_follow_output`, not Kubernetes. Signals: `process-log`,
+`compiler-diagnostic`, `health`, `trace`, `prompt-content`, `tool-content`,
+`metric`, `browser-console`, `browser-network`, `deployment` (plus
+`runtime-config`, `browser-visual`, `browser-accessibility`, `api-proof`,
+`delivery`). Reads are bounded and cursor-fenced to generation/signals; mask
+only credentials (`v3` `wfb_cuse_v1`, `#5366`). Direct runs expose caller
+verification-route observation (`#5439`). For browser work, verify screenshots/observations
+appear while active (CLI supervisors upload/deduplicate; Dapr Agents persist
+after tool calls; `run-archive` 60s sweep / 30s grace `#5377` seals
+`wfb.execution-evidence/v2`). Use pod/SEA/receiver logs only after product
+evidence shows a gap. Evidence is durable; preview runtime state, logical
+product data, NATS state, and mutable workspaces are disposable.
 
 ## Apply, Verify, And Deliver
 
-- One logical apply uses one generation across the full service set.
-- An infrastructure apply renders the exact stacks baseline and candidate in
-  separate trusted trees, then hands a digest-bound delta to the preview-local
-  receiver under one run-generation Lease.
-- During infrastructure ownership, only the exact preview ArgoCD Application
-  is paused. The receiver admits bounded namespaced resources, uses one
-  server-side-apply field manager, waits for readiness, and returns resource,
-  event, workload-log, Dapr, trace, and browser evidence through
-  DevelopmentOutput.
-- A failed infrastructure generation restores the prior successful generation.
-  Cancel and cleanup restore the exact baseline before the local and hub Leases
-  are released and ArgoCD resumes.
-- An admitted stacks tree with no rendered delta succeeds without acquiring
-  infrastructure ownership or scheduling readiness work.
-- Cleanup releases application adoption before infrastructure ownership,
-  retries transient receiver transport failures, and resumes ArgoCD only after
-  baseline restoration.
-- Require one `APPLIED` receipt per service plus global terminal convergence.
-- Source-only HMR keeps adopted pod UIDs stable; replacement is rollout
-  evidence, not HMR evidence.
-- Receiver compile, diff-scope, generation, and health decisions are
-  authoritative.
-- Verification is impact-derived from catalog gates and may include service,
-  route, contract, render, runtime, browser, and telemetry checks. In
+- One logical apply uses one generation across the full service set; require one
+  `APPLIED` receipt per service plus global convergence. Source-only HMR keeps
+  adopted pod UIDs stable (replacement is rollout evidence, not HMR). Receiver
+  compile, diff-scope, generation, and health decisions are authoritative.
+- Infrastructure apply renders exact stacks baseline and candidate in trusted
+  trees, sends a digest-bound delta under one run-generation Lease, pauses only
+  that preview's ArgoCD Application, uses one SSA field manager, and rolls back
+  failed generations to the prior good generation. An admitted stacks tree with
+  no rendered delta is a no-op (no ownership or readiness work). Cleanup
+  releases app adoption before infra ownership, retries transient receiver
+  transport errors, and resumes ArgoCD only after exact baseline restoration.
+- Verification is impact-derived from catalog gates. In
   `preview-host-development.js`, `CONTROL_PROGRESS_LEASED_STAGES.validation = true`
-  (`D676a`) leases progress across active validation/regression calls up to 30m,
-  and `continueFactoryRegressionContext` (`D676b`) supersedes prior
-  `completed-known` epochs on unchanged-checkpoint continuations. Unstaged
-  runtime provisioning leases expire after 90s (`D679c`), unattached sessions
+  (`D676a`) leases progress up to 30m, `continueFactoryRegressionContext`
+  (`D676b`) supersedes prior `completed-known` epochs on unchanged continuations,
+  unstaged runtime leases expire after 90s (`D679c`), unattached sessions
   release directly to cleanup (`D679d`/`D680c`), and refused pre-run handoffs
   classify as `closed-unstarted` (`D680a`/`D680b`).
-- `submit` performs current-base preflight and returns linked, idempotent
-  delivery receipts. The agent never chooses branch, repository, commit, PR, or
-  CI coordinates.
-- Persistent delivery continues through review, merge, Tekton image build and
-  pin, Source Hydrator/Promoter where applicable, and ArgoCD reconciliation.
+- `submit` performs current-base preflight and returns idempotent delivery
+  receipts (the agent never chooses branch/PR/CI coordinates); persistent
+  delivery flows through review, merge, Tekton build/pin, Hydrator/Promoter,
+  and ArgoCD.
 
 ## Acceptance
 
 For a changed development boundary, require fresh dev-cluster proof:
-
-- invalid/no-op launch requests create zero lifecycle resources and return typed
-  reasons;
-- source-only HMR returns applied plus terminal ready/failed output within 10s;
-- infrastructure file detection is within 1s, render/policy is within 5s,
-  admitted API-visible resources converge within 10s, and Deployment or Job
-  readiness is decisive within 60s;
-- unsupported scope or authority is rejected with zero host/shared mutation;
-  rollback completes within 30s and release restores the exact baseline;
-- a combined application plus stacks edit is one coalesced generation, and a
-  controlled restart causes no duplicate apply;
-- permanent policy rejection consumes no retry loop, transient retry preserves
-  the digest but rotates operation identity, and removing the rejection causes
-  exactly one recovery apply;
-- command submission returns a durable receipt within 2s;
-- delivery returns a receipt or typed failure within 120s;
-- required GitHub checks start within 30s of PR creation or return a typed block;
-- duplicate idempotency keys create no duplicate delivery;
-- all supported runtimes expose full prompt/tool evidence plus required code
-  semantic attributes;
-- UI, REST, MCP, and persistent CLI show the same plan, gates, receipts, output,
-  and next actions; and
-- teardown completes all 12 signed absence checks with no active owned resource.
+- invalid/no-op launches create zero lifecycle resources with typed reasons;
+- source-only HMR converges within 10s; infrastructure detect <1s, render/policy
+  <5s, admitted resources <10s, Deployment/Job readiness <60s;
+- unsupported scope/authority rejects with zero mutation; rollback <30s and
+  release restores exact baseline;
+- combined app + stacks edits coalesce into one generation; controlled restart
+  causes no duplicate apply; permanent rejection avoids retry loops; transient
+  retry rotates operation identity; removing rejection triggers one recovery;
+- command receipts <2s; delivery receipt/typed failure <120s; GitHub checks <30s;
+  duplicate idempotency keys create no duplicate delivery;
+- all runtimes expose full prompt/tool evidence and structured OTEL spans/metrics
+  (`#5798`); UI, REST, MCP, and CLI agree on plan, gates, receipts, output, and
+  next actions; teardown passes all 12 signed absence checks.
 
 Keep exact run IDs, SHAs, digests, signatures, and timings in machine-readable
 proof, not this skill.
@@ -422,17 +429,22 @@ the stall is projection, not provisioning.
 
 ## Broker Surface
 
-The preview-control broker serves a deliberately minimal HTTP surface: in
-broker mode `src/hooks.server.ts` answers any `/api/internal/preview-control/*`
-path that is **not** listed in `PREVIEW_CONTROL_BROKER_ROUTES` with a plain
-404 "Not found". A route that exists in the build but is missing from that list
-therefore looks exactly like a routing typo, and its caller — usually a
-reconciler sidecar on the broker Deployment — fails silently on every tick.
+In broker mode `src/hooks.server.ts` serves a minimal allowlisted HTTP surface —
+any unlisted path returns a plain 404 "Not found" (making a missing allowlist
+entry look like a routing typo). That allowlist covers:
+- `/api/internal/preview-control/*` (including `GET
+  /api/internal/preview-control/source-overlay` for receiver boot rehydration);
+- Multi-protocol `preview-runtime-egress:7000` LLM routes:
+  `POST /api/internal/preview-runtime/v1/{chat/completions,messages,responses}`
+  (`PREVIEW_CONTROL_BROKER_ROUTES`) and dynamic
+  `POST /api/internal/preview-runtime/v1beta/models/<model>:(generateContent|streamGenerateContent)`
+  (`PREVIEW_CONTROL_BROKER_DYNAMIC_ROUTES`), enforcing allowlisted models,
+  inline-only content blocks, zero provider server tools, and atomic
+  `preview_runtime_budgets`.
 
-When a broker-driven lane reports 404 forever while the code is obviously
-deployed, check the allowlist before anything else, and remember that shipping
-a new broker route means shipping the allowlist entry and its test in the same
-change.
+When a broker-driven lane or egress route returns 404 while deployed, check the
+allowlist first; shipping a new broker route requires its allowlist entry and
+test in the same PR.
 
 ## Validation
 

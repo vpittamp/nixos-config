@@ -28,20 +28,33 @@ as `executionMode` in the start result:
 
 - Preserve user-scoped subscription OAuth delivery through `cliAuth` and the
   session Secret path. Do not replace it with a provider API key or an SDK
-  client on `interactive-cli` adapters (the durable `*-executor-py` runtimes
-  likewise default to `authMode: "user_subscription"` via `cliAuth` with
-  provider API keys stripped, and allow explicit opt-in `authMode: "api_key"`).
-  Headless print mode runs the same binary under the same subscription token,
-  so the auth contract is unchanged.
+  client on `interactive-cli` adapters. The durable `*-executor-py` runtimes
+  likewise default on physical dev to `authMode: "user_subscription"` via
+  `cliAuth` (stripping provider API keys) with explicit opt-in
+  `authMode: "api_key"`, AND inside a PreviewEnvironment
+  (`PREVIEW_RUNTIME_EGRESS_URL`) automatically default omitted or
+  `"user_subscription"` authMode to **`authMode: "preview_broker"`**
+  (`#5781`/`#5792`/`#5795`, never applied to `interactiveTerminal` CLI
+  adapters). In `preview_broker` mode, OAuth and real provider keys are
+  stripped, inert `preview-broker-inert` credentials point at
+  `http://preview-runtime-egress.workflow-builder.svc.cluster.local:7000`
+  (fail-closed `403` outside preview scope), and `google-executor-py` runs its
+  pure-Python native Gemini `/v1beta/models/*` runner under Restricted PSS
+  without spawning `agy` (`#5795`). Headless print mode on physical dev runs the
+  same CLI binary under the same subscription token.
 - Public `app-live` and `system-live` DevelopmentRun builder profiles are
   `codex-executor-py` (default post-M12 `#5630`), `claude-executor-py`,
   `google-executor-py`, `dapr-mastra`, `dapr-agent-py`, `claude-code-cli`,
   `codex-cli`, and `agy-cli`. Fixture-local `*-host` values are internal adapter
   mappings and must not be caller input. `adk-agent-py` and `kimi-code-cli` are
   retired.
-- In a persistent CLI profile, edit the seeded host checkout and run
-  `wfb-development apply`, `observe`, or `verify`. The application reconstructs
-  the parent DevelopmentRun and compiler-owned adapter from session identity.
+- In a persistent CLI profile under a `DevelopmentRun`, edit the seeded host
+  checkout and run `wfb-development apply`, `observe`, or `verify`. The
+  application reconstructs the parent DevelopmentRun and compiler-owned adapter
+  from session identity. For direct interactive/CLI hot-reload without a
+  `DevelopmentRun`, use `PreviewWriteLease`-fenced `attach_preview_workspace` or
+  `pnpm preview:attach <preview> [--watch]` (shares single-writer exclusivity
+  with `DevelopmentRun`; see `preview-environments`).
 - With supervised watch mode, run `wfb-development await-sync --wait --repo
   <edited-checkout>` and require `applied` before inspection. The verdict covers
   the primary checkout and every imported repository.

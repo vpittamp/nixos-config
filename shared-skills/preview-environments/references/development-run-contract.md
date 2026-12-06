@@ -9,8 +9,8 @@ path. Source types and live receipts remain authoritative.
 | --- | --- |
 | `development_run_list` | List DevelopmentRuns in the authenticated workspace. |
 | `development_run_start` | Compile and persist immutable run authority. |
-| `development_run_get` | Return plan, phase, gates, receipts, and next actions. |
-| `development_run_apply` | Apply one compiler-owned semantic generation. |
+| `development_run_get` | Return plan, phase, gates, receipts, and next actions. Pass `view: "summary"` (<4 KB; `full` can exceed 60 KB) and `waitFor` (any run state or `"isFinal"`, up to `waitSeconds` 1–30s, 5s interval; `wait.reached: false` is never success). |
+| `development_run_apply` | **Recovery-only** apply for runs without an interactive source-delivery session (rejected with `development_run_apply_supervised` when a supervised builder/watcher owns apply). |
 | `development_run_follow_output` | Read bounded exact-generation signals. |
 | `development_run_submit` | Preflight and create policy-owned linked delivery. |
 | `development_run_cancel` | Stop the run and execute compiler-owned cleanup. |
@@ -19,11 +19,13 @@ path. Source types and live receipts remain authoritative.
 | `development_run_handoff` | Attach an authorized persistent session to the run. |
 | `development_run_reproduce` | Start from sealed evidence and declared baselines. |
 
-Every mutation requires an idempotency key. A duplicate returns the original
-receipt. The server owns environment tuple, repositories, revisions, adapters,
-runtime identities, workspace, credentials, delivery coordinates, and policy.
+There is **no `development_run_verify`** tool: verification executes
+automatically after validation inside the workflow. Every mutation requires an
+idempotency key. A duplicate returns the original receipt. The server owns
+environment tuple, repositories, revisions, adapters, runtime identities,
+workspace, credentials, delivery coordinates, and policy.
 
-## Internal Workflow Boundary
+## Internal Workflow Boundary And Shared Primitives (`#5790`)
 
 The seeded `preview-host-development` workflow is not a launch surface. It
 accepts only:
@@ -31,6 +33,26 @@ accepts only:
 - `development/workspace-seed`
 - `development/execute-phase` with `prepare`, `apply`, `observe`, `verify`,
   `deliver`, or `cleanup`
+
+Post-`#5790`, `DevelopmentRun` delegates receiver ownership, syncing,
+verification, and delivery to the same shared preview primitives used by
+interactive/CLI workspace attach ([Preview Workspace Attach contract](preview-workspace-attach-contract.md)):
+
+- **`PreviewWriteLease`:** acquires a non-expiring `holderKind: "development_run"`
+  lease (single-writer exclusive against `session`, `cli_worktree`, and
+  `head_seed`; released on terminal cleanup or admin force-takeover).
+- **`PreviewSourceSync` & `preview_source_state`:** computes `appliedDigest`
+  from post-sync live `hostReceiver.manifest()` `treeSha256` across all synced
+  services (failing closed on evicted leases) and persists durable MinIO
+  overlays under `sourceKind: "development_run"`.
+- **`PreviewVerificationSuite`:** brackets validate/verify phases with
+  `reversible-prepare` (never `commit-on-pass` during verify, so capture,
+  repair rounds, and terminal delivery never deadlock on frozen receivers) and
+  persists `status: "blocked"` (`source-mutated-during-verify`) on mid-verify
+  source edits.
+- **`PreviewDelivery`:** verifies the live digest against the passing receipt,
+  preserves `branch-head` `baseRevisionPolicy` for seeded runs, and commits
+  receiver freeze only on terminal delivery after source bundle promotion.
 
 Receiver routes, SEA adoption, and dev-sync scripts are internal adapters.
 Adding a target extends the catalog/adapter registry, not the public schema.
@@ -92,7 +114,13 @@ Post-M12 (`#5630`), new DevelopmentRuns default to `codex-executor-py`
 executor builder profiles). Per-session executor pods supervise
 `wfb-development watch` in their FastAPI lifespan (`#5598`), capture durable S3
 code checkpoints on turn/finalize (`#5608`), and invoke `RegressionProof`
-through a companion OpenShell Hand (`#5601`).
+through a companion OpenShell Hand (`#5601`). Inside a PreviewEnvironment
+(`PREVIEW_RUNTIME_EGRESS_URL`), those headless durable executors automatically
+default omitted or `"user_subscription"` `authMode` to `"preview_broker"`
+(inert key `preview-broker-inert` over multi-protocol `preview-runtime-egress:7000`,
+with `google-executor-py` running a pure-Python native Gemini runner under
+Restricted PSS without spawning `agy`, `#5781`/`#5792`/`#5795`); physical-dev
+host builders keep `cliAuth` OAuth.
 
 Deterministic intent scoping resolves explicit paths, parameterized routes,
 nearest tests, and repository boundary files (`development-intent-scope/v1`),
