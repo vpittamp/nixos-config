@@ -12,11 +12,14 @@ Lifecycle Controller.
 
 ## Scope the owner and the failure
 
-New work defaults to the registry's `dapr-mastra`; Python histories and explicit
-Python work stay pinned to their own runtime. Read the actual runtime app-id and
-history stamp before applying a recipe. The table below describes earlier
-Python/executor observations, not a guarantee for every Mastra protocol/hands
-generation. Never infer real Dapr replay from restarting a generator.
+New interactive drafts default to the registry's `dapr-mastra`, while post-M12
+(`#5630`) SDLC factory and DevelopmentRun lanes default to the durable Python
+executors (`codex-executor-py`, `claude-executor-py`, plus
+`google-executor-py`); older Python histories stay pinned to their own runtime.
+Read the actual runtime app-id and history stamp before applying a recipe. The
+table below describes earlier Python/executor observations, not a guarantee for
+every Mastra protocol/hands generation. Never infer real Dapr replay from
+restarting a generator.
 
 A completed sandbox/command refusal is tool feedback so the model can change
 approach. Transient activity failures retry durably; unknown mutation outcomes
@@ -27,8 +30,9 @@ terminal outcomes instead of replacing it with a generic recovery label.
 Cancel an active DevelopmentRun through its parent lifecycle command, not only
 its agent session. Confirm exact-current execution/generation cleanup receipts,
 then verify task-owned physical resources. A terminated session or empty DB
-workspace rows alone is insufficient; a shared Mastra/Python harness is an
-intentional service. `submission-ready` is terminal without source delivery.
+workspace rows alone is insufficient; standing `dapr-mastra-harness`,
+`dapr-agent-harness`, and Tier A `*-executor-harness` Deployments are
+intentional services. `submission-ready` is terminal without source delivery.
 
 Reuse qualified checkpoint/closure evidence at its recorded subject; a fresh
 start is valid when requested or the old history cannot be safely continued.
@@ -95,7 +99,51 @@ resume.
 | Start returns 409 `instance_conflict_live`                         | Dapr says RUNNING/PENDING/SUSPENDED for a deterministic id whose row reads terminal                            | Investigate the divergence; stop with `purge` or `reset` on the prior occupant before reuse. Never `WORKFLOW_ALLOW_DESTRUCTIVE_ID_REUSE` as a shortcut.              |
 | Agent lost context after compaction                                | `compaction_complete` (`mode: "projection"`, `eventSequenceCursor`), `ReadSessionEvents` in the roster line    | Under `event_log` the agent calls `read_session_events(after_sequence=…)` itself; verify the durable entry still holds pre-compaction messages.                       |
 | Need verbatim tool output from a session                           | `session_events` shows capped output                                                                          | Use `trace_get_tool_calls` (DB view caps at 500 chars; tool clamp is 12,288 chars).                                                                                 |
+| `session.status_rescheduled` (`reason=continue_as_new`) on an executor | Interactive turn count vs `continueAsNewTurnThreshold` (default 10) | Normal interactive idle rollover (`#5634`); workflow carries state into the next generation and preserves `session.control.stop`. |
+| Executor ended with `terminationReason="approval_round_limit"` | `agent.error` + `session.status_terminated` after repeated approval pauses | Expected second-strike termination (`max_approval_rounds`, `#5637`); inspect why the tool call kept pausing rather than blind-retrying. |
 | Row has NULL `dapr_instance_id`                                    | Age vs `EXECUTION_START_ORPHANED_STALE_SECONDS`; engine (`team-run`/`host` rows hold NULL by design)          | Leave it to the start-orphan sub-lane (dry-run by default); never brand or hand-fix.                                                                                 |
+
+## Durable Executor Runtimes (`*-executor-py` / `*-executor-harness`) Forensics
+
+For `claude-executor-py`, `codex-executor-py`, and `google-executor-py`
+(built on `dapr-agents==1.1.1` `AgentExecutorBase` + `dapr[workflow]==1.19.0` +
+shared `services/shared/executor_host/`):
+
+- **Durable transcript & atomic A/B native state (`agent_py_state`):**
+  owner-scoped `DaprSessionStore` stores checkpoints and chunked native session
+  state (Codex JSONL rollouts, AGY SQLite snapshots) via an atomic A/B slot
+  swap (`native_state` ↔ `native_state_alt`, `#5633`), verifying read-back of
+  the new generation before deleting the prior slot. Persist/restore errors on
+  the native-state subkey fail loud as best-effort warnings with
+  `metadata.continuityDegraded` instead of clobbering a completed/paused turn.
+  Manifests and chunks carry a 14-day sliding TTL by default
+  (`EXECUTOR_TRANSCRIPT_TTL_SECONDS`, default `1_209_600`s; `"0"` disables,
+  `#5637`).
+- **Interactive `continue_as_new()` rollover (`#5634`):** long-lived
+  interactive sessions roll over workflow history via
+  `ctx.continue_as_new(..., save_events=True)` at the idle wake boundary once
+  turns reach the threshold (default 10, `EXECUTOR_CONTINUE_AS_NEW_TURN_THRESHOLD`
+  or `agentConfig.continueAsNewTurnThreshold`), emitting
+  `session.status_rescheduled` (`reason=continue_as_new`) while preserving
+  in-flight/same-batch `session.control.stop` signals.
+- **`max_approval_rounds` second-strike termination (`#5637`):** the first
+  strike (`approval_round == max_approval_rounds`) auto-rejects so the executor
+  can wrap up; a second pause (`approval_round > max_approval_rounds`)
+  terminates cleanly behind patch `executor-approval-round-limit-terminate-v1`,
+  emitting `agent.error` + `session.status_terminated`
+  (`terminationReason="approval_round_limit"`).
+- **Tier A harnesses & Tier B team pods:** shell-free sessions under
+  `runtimeIsolation: "auto"` run on standing Tier A warm shared harnesses
+  (`claude-executor-harness`, `codex-executor-harness`,
+  `google-executor-harness`, 16 MiB gRPC limits `stacks#19205`, ephemeral
+  `executor-auth` broker) reached via Dapr invoke; Tier B `podSharing: "team"`
+  co-locates same-runtime teammates on one Sandbox pod reached on pod IP
+  `:8002`.
+- **S3 durable code checkpoints (`#5608`):** writable per-session/team
+  workspaces capture best-effort durable S3 code checkpoints at turn idle and
+  finalize (retrying with `forceSnapshot=True` at finalize if a turn capture
+  did not reach `remoteStatus == "pushed"`); read-only and Tier A shared-harness
+  sessions skip auto-checkpoints.
 
 ## Mastra Harness (`dapr-mastra-harness`) Forensics
 
@@ -182,7 +230,7 @@ The child's raw return dict sits in the SubOrchestration completion row; the
 `track_agent_run_completed` row carries `result`. `escape` renders `\` as
 `\\` and non-printables as `\ooo`; undo both before parsing JSON.
 
-Host status probe (from the BFF pod's daprd; pool, harness, testing hosts):
+Host status probe (from the BFF pod's daprd; shared harness and testing hosts):
 
 ```bash
 BFF=$(kubectl --context dev -n workflow-builder get pod -l app=workflow-builder -o jsonpath='{.items[0].metadata.name}')
@@ -264,5 +312,7 @@ running, and read the return dict from `wfstate_state` afterwards.
 - `docs/dynamic-script-workflows.md`
 - `scripts/probes/orchestrator-roll-proof.sh`
 - `services/workflow-orchestrator/workflows/dynamic_script_workflow.py`
+- `services/shared/executor_host/` (`application/session_workflow.py`, `adapters/scoped_session_store.py`)
+- `services/{claude,codex,google}-executor-py/`
 - `src/lib/server/lifecycle/`
 - `src/lib/server/application/session-host-transport.ts`

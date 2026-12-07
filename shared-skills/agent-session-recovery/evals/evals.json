@@ -16,7 +16,7 @@
     {
       "id": 3,
       "prompt": "An execution row on dev still says running but the child instance is gone and I need the agent's final answer for an audit. Get it without touching state.",
-      "expected_output": "Finds the session with the sessions table query (dsw-%exec-<execId>%), probes the host from the BFF pod's daprd for pool/harness hosts or pod IP :8002 for agent-session-* pods and treats a 404 after terminal as normal, then reads the child's raw return dict from the parent's wfstate_state history rows (key workflow-orchestrator||...||<parentInstance>||history-N, encode(value,'escape') then unescape) and the track_agent_run_completed result. Uses trace_get_tool_calls rather than the capped session_events output for verbatim tool evidence. Explains the running row is a projection the reconciler execution-liveness lane will repair, and never hand-edits the row or restarts anything.",
+      "expected_output": "Finds the session with the sessions table query (dsw-%exec-<execId>%), probes the host from the BFF pod's daprd for harness hosts or pod IP :8002 for agent-session-* pods and treats a 404 after terminal as normal, then reads the child's raw return dict from the parent's wfstate_state history rows (key workflow-orchestrator||...||<parentInstance>||history-N, encode(value,'escape') then unescape) and the track_agent_run_completed result. Uses trace_get_tool_calls rather than the capped session_events output for verbatim tool evidence. Explains the running row is a projection the reconciler execution-liveness lane will repair, and never hand-edits the row or restarts anything.",
       "files": []
     }
   ]

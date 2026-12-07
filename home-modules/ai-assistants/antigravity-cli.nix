@@ -13,7 +13,6 @@
 # config surface grows:
 #   - wrapped binary with OTEL_RESOURCE_ATTRIBUTES and i3pm.* tags
 #   - service.name routing in modules/services/grafana-alloy.nix
-#   - MLflow experiment ID in configurations/{ryzen,thinkpad,hetzner}.nix
 #   - hooks / skills (Antigravity CLI keeps Agent Skills, Hooks, Subagents)
 
 let

@@ -289,6 +289,7 @@ the older `Task-update-stacks-image` and standalone pointer workflow are retired
 | Diagnose Workflow MCP auth                               | Use the `workflow-builder` skill and `docs/workflow-mcp-server.md`; separate workspace keys, optional session context, and internal assertions                  |
 | Deliver or recover durable execution evidence            | Inspect `docs/execution-evidence.md`, object-store config, archive reconciler env, ClickHouse evidence tables, release pins, and the live query surface          |
 | Roll the `dapr-mastra` or `dapr-agent-py-sandbox` pin    | `dapr-mastra` feeds `dapr-mastra-harness` (85 s graceful drain) separately from `dapr-agent-py-sandbox`, which feeds `dapr-agent-harness` and the BFF executor image; wait for `rollout status` on the affected harness, `workflow-orchestrator`, and `workflow-builder` before a live proof |
+| Roll the `*-executor-py-sandbox` pins                    | `{claude,codex,google}-executor-py-sandbox` feed both the Tier A warm shared executor harnesses (`claude-executor-harness`, `codex-executor-harness`, `google-executor-harness`, configured with 16 MiB gRPC message limits per `stacks#19205`) and the BFF `AGENT_RUNTIME_*_EXECUTOR_DEFAULT_IMAGE` per-session/team defaults; wait for `rollout status` on the affected `*-executor-harness`, `workflow-orchestrator`, and `workflow-builder` before a live proof |
 | Deliver a Kiota generated action                         | Use `generated-actions` for package authoring and promotion; then prove the reviewed Workflow Builder package, seed hook, `kiota-mcp` / `generated-action-runtime` image pins, hydration/promotion, live catalog row, and one credential-reference execution |
 | Triage a run start refused `409 instance_conflict_live`  | Compare the durable instance against its execution row: the instance is live while the row reads terminal. Find the divergence; `WORKFLOW_ALLOW_DESTRUCTIVE_ID_REUSE=true` is a rollback lever, not a fix |
 | Diagnose Tailscale exposure                              | Read the owning Ingress/LoadBalancer/ProxyGroup manifests, `docs/tailscale-naming.md`, and `policy.hujson`; identify device versus service-host ownership first |
@@ -356,6 +357,12 @@ bulk-sync or restart unrelated controllers to hide the first causal error.
   move in the same change). Never state a fleet version from one target's manifests.
 - Runtime selection comes from the workflow-builder runtime registry and live
   deployment env, not from a remembered pod label.
+- On dev, `WORKFLOW_WORKSPACE_LEASE_SECONDS=900` (15m, rendered by
+  `render-workflow-builder-release-overlays.sh`, `stacks#19206`) caps idle
+  OpenShell review-sandbox retention so completed/superseded reviews do not pin
+  worker memory for the 2h fallback, and Tier A `*-executor-harness`
+  Deployments require 16 MiB gRPC message limits (`stacks#19205`) for durable
+  executor transcript/state traffic.
 - `system-live` is one immutable preview generation across stacks candidate paths
   and Workflow Builder services. Cataloged Deployments and the registered
   `development-module` hot-reload; `dapr-agent-py` is a session runtime needing a
