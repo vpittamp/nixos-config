@@ -76,9 +76,11 @@ in
     # NOTE: never `exit` from an activation snippet — home-manager concatenates
     # all snippets into one script, so exit would abort every later step
     # (checkLinkTargets, writeBoundary, linkGeneration) with a fake success.
-    if [ -d "$SKILLS_ROOT" ]; then
+    # Never follow directory symlinks (e.g. links into ~/.claude/skills/): only
+    # touch real skill directories owned under ~/.codex/skills/.
+    if [ -d "$SKILLS_ROOT" ] && [ ! -L "$SKILLS_ROOT" ]; then
       for d in "$SKILLS_ROOT"/*; do
-        [ -d "$d" ] || continue
+        [ -d "$d" ] && [ ! -L "$d" ] || continue
         name="$(${pkgs.coreutils}/bin/basename "$d")"
         [ "$name" = ".system" ] && continue
         if [ -f "$d/SKILL.md" ] && [ ! -L "$d/SKILL.md" ]; then
@@ -97,10 +99,11 @@ in
     SKILLS_ROOT="$HOME/.codex/skills"
     # See preMaterializeCodexSkills: no `exit` inside activation snippets —
     # it would abort every later activation step with a fake success.
-    if [ -d "$SKILLS_ROOT" ]; then
+    # Never follow directory symlinks so skills linked elsewhere stay untouched.
+    if [ -d "$SKILLS_ROOT" ] && [ ! -L "$SKILLS_ROOT" ]; then
       # Only touch user-installed skills; Codex manages `.system` itself.
       for d in "$SKILLS_ROOT"/*; do
-        [ -d "$d" ] || continue
+        [ -d "$d" ] && [ ! -L "$d" ] || continue
         name="$(${pkgs.coreutils}/bin/basename "$d")"
         [ "$name" = ".system" ] && continue
 

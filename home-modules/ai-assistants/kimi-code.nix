@@ -94,6 +94,8 @@ let
       fabric = {
         command = "${fabricMcp.proxyCommand}";
         args = [];
+        # Eager connection can prompt for a 1Password token on every retry.
+        enabled = false;
         startupTimeoutMs = 30000;
         toolTimeoutMs = 120000;
       };
@@ -184,10 +186,14 @@ in
       # Keep servers the user added via /mcp-config, but replace each
       # Nix-managed entry wholesale so stale keys (e.g. a previously
       # hand-added `headers` pair or proxy `command`) cannot survive.
+      # Carry forward an explicit Fabric on/off choice.
       if ! ${pkgs.jq}/bin/jq -s '
         .[0] as $cur | .[1] as $new
         | ($cur * $new)
         | .mcpServers = (($cur.mcpServers // {}) + $new.mcpServers)
+        | if $new.mcpServers.fabric and ($cur.mcpServers.fabric.enabled | type) == "boolean"
+          then .mcpServers.fabric.enabled = $cur.mcpServers.fabric.enabled
+          else . end
       ' "$CONFIG" "$SRC" > "$TEMP"; then
         ${pkgs.coreutils}/bin/cp "$SRC" "$TEMP"
       fi

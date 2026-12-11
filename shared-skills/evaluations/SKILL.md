@@ -55,16 +55,26 @@ predating the frozen contract is rejected outright — there is no inference
 fallback and no migration.
 
 Read `services/shared/runtime-registry.json` for the live set rather than
-trusting a remembered list. As of the harness cutover:
+trusting a remembered list. Current runtime topologies:
 
-- `dapr-agent-py` — `hostMode: harness`, workspace `openshell-shared`. The LLM
-  loop runs on the replicated `dapr-agent-harness` Deployment and tools run in
-  a shared OpenShell workspace (`evaluation-trial-<id>` for a trial), with no
-  per-session executor pod. This is the default for evaluation subjects.
-- `dapr-agent-py-local` — `hostMode: harness`, workspace `sandbox-executor`.
-  Loop on the harness, tools in a per-session executor pod.
+- `dapr-mastra` — platform `defaultRuntimeId` (`hostMode: harness`, workspace
+  `openshell-shared`). The LLM loop runs on the replicated `dapr-mastra-harness`
+  Deployment and tools run in a shared OpenShell workspace; `dapr-mastra-local`
+  pairs the same harness with a per-session `sandbox-executor` pod.
+- `dapr-agent-py` — `legacyDefaultRuntimeId`, `benchmarkEligible: true`
+  (`hostMode: harness`, workspace `openshell-shared`). The LLM loop runs on the
+  replicated `dapr-agent-harness` Deployment and tools run in a shared
+  OpenShell workspace (`evaluation-trial-<id>` for a trial), with no
+  per-session executor pod. `dapr-agent-py-local` uses `sandbox-executor`.
+- `claude-executor-py`, `codex-executor-py`, `google-executor-py` —
+  conformance-verified durable executors (`hostMode: per-session-pod`,
+  workspace `pod-local`) with standing Tier A warm shared harnesses
+  (`{claude,codex,google}-executor-harness` via `sharedHarnessAppIdConfigKey`)
+  for shell-free `runtimeIsolation: "auto"` turns.
 - CLI/CUA/browser descriptors — `hostMode: per-session-pod`, a declared
-  capability exception for a native PTY, CUA device, or browser sidecar.
+  capability exception for a native PTY, CUA device, or browser sidecar
+  (`claude-code-cli`, `codex-cli`, `agy-cli` are `benchmarkEligible: true` with
+  `pod-local-with-output-sync` patch capture).
 
 The former `shared-pool` host mode, `agent-runtime-pool-*` workloads, and the
 `dapr-agent-py-harness` alias are retired. Do not reintroduce those names or
@@ -73,10 +83,11 @@ infer physical topology from a runtime id, app id, env var, or pod name.
 Two consequences, both publish-time:
 
 - The provider-budget observer app-id is derived from the runtime's `hostMode`
-  (`harness` resolves `harnessAppIdForRuntime`, default `dapr-agent-harness`;
-  other host modes have no standing app and resolve to null) and is frozen with
-  the profile. Changing a subject's topology requires a republish; editing a
-  live runtime never re-points an already-published subject.
+  and `mainContainerName` (`dapr-agent-py` harness descriptors resolve
+  `harnessAppIdForRuntime`, default `dapr-agent-harness`; other runtimes resolve
+  to null) and is frozen with the profile. Changing a subject's topology
+  requires a republish; editing a live runtime never re-points an
+  already-published subject.
 - Comparing topologies means republishing the subject **alone**. Attach the new
   subject version to the SAME immutable dataset, task, and scorer versions, so
   the only difference between the two campaigns is the subject. Only then does

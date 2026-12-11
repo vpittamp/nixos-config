@@ -15,12 +15,16 @@ A saved dynamic workflow contains script source plus metadata. The durable
 script pump evaluates deterministic primitives, journals dispatched work, and
 replays from recorded results. Agent calls cross the runtime-registry port;
 every runtime declares an explicit `hostMode`. The architecture is harness-first
-brains-from-hands (`docs/agent-runtime-comparison.md`): the platform default
-for new work is `dapr-mastra`, with the replicated `dapr-mastra-harness` brain;
-explicit Python work uses `dapr-agent-harness`. Their hands are replaceable — an
-OpenShell shared workspace, or a credential-free SEA sandbox executor. CLI, CUA,
-and browser adapters that cannot separate their loop from their tools are
-`per-session-pod` capability exceptions, never a fallback. Standalone Python
+brains-from-hands (`docs/agent-runtime-comparison.md`): `defaultRuntimeId` for
+interactive drafts and Agent Lab remains `dapr-mastra` (replicated
+`dapr-mastra-harness` brain), while SDLC factory and DevelopmentRun defaults
+use the three CNCF Apache-2.0 Dapr durable executor runtimes
+(`claude-executor-py`, `codex-executor-py`, `google-executor-py`, M12 `#5630`);
+explicit Python work also uses `dapr-agent-harness`. Hands are replaceable — an
+OpenShell shared workspace, a credential-free SEA sandbox executor, or a
+pod-local executor sandbox (with Tier A shared harnesses for shell-free turns).
+CLI, CUA, and browser adapters that cannot separate their loop from their tools
+are `per-session-pod` capability exceptions, never a fallback. Standalone Python
 `dapr-agents` applications are a different thing; use `dapr-agents-workflow`
 for those.
 
@@ -44,27 +48,27 @@ runtime, action slug, or user/project ID.
 
 ## Authoring Workflow
 
-For external Workflow MCP, use this sequence:
-
-1. `get_workflow_context`
-2. `get_workflow_script_spec`
-3. Draft an exported literal `meta` plus script using supported primitives.
-4. `validate_workflow_script`
-5. `save_workflow_script`
-6. `run_workflow_script`
-7. Inspect the execution and user-visible result.
+For external Workflow MCP, follow: `get_workflow_context` ->
+`get_workflow_script_spec` -> draft exported literal `meta` + script ->
+`validate_workflow_script` -> `save_workflow_script` -> `run_workflow_script`
+-> inspect execution and user-visible result.
 
 Workflow operations use the workspace authenticated by the `wfb_...` key. Do
-not pass a session ID as workflow ownership. Optional session attachment is
+not pass a session ID as workflow ownership; optional session attachment is
 verified goal, trace, and lineage context only.
 
-Preview development is a privileged application path. Create an `app-live` or
-`system-live` PreviewEnvironment, wait for its exact generation to become
-Ready, then use `development_run_start`. The server compiles the immutable
-ChangeSet, Generation, DevelopmentPlan, and DevelopmentExecution and launches
-the internal `preview-host-development` workflow. Generic workflow start tools
-must reject that seeded workflow; users and agents never select it directly.
-Use the `preview-environments` skill for the complete lifecycle.
+Preview development uses an `app-live` or `system-live` PreviewEnvironment
+(wait server-side via `get_preview_environment` `waitFor: "ready"`). Two
+`PreviewWriteLease`-exclusive paths operate on a Ready user-owned preview:
+1) **Live Workspace Attach** (`attach_preview_workspace`, `sync_preview_workspace`,
+`run_preview_command`, `verify_preview_workspace`, `deliver_preview_workspace`,
+`detach_preview_workspace`, `restore_preview_baseline`, or local
+`pnpm preview:attach <preview> [--watch]`) for fast delta hot-reload; or
+2) **Canonical `DevelopmentRun`** (`development_run_start`, compiling immutable
+plan/execution over the internal `preview-host-development` workflow, which
+generic workflow start tools reject). Use `preview-environments` for the full
+lifecycle (including RefSeed `pr/<n>`/`branch/<name>`, durable overlays, and
+teardown).
 
 Prefer Workflow MCP or the UI. The bundled
 `scripts/upsert-workflow.py <workflow.json>` is a secondary authenticated BFF
@@ -111,13 +115,49 @@ events, or persistent preview behavior.
 `hostMode` in `services/shared/runtime-registry.json` fixes where the loop and
 the tools run (`docs/harness-host.md`):
 
-| hostMode | Loop runs on | Tools run in | Transport | Credentials |
+| `hostMode` | Loop runs on | Tools run in | Transport | Credentials |
 | --- | --- | --- | --- | --- |
-| `harness` + `openshell-shared` (`dapr-mastra`, default for new work) | replicated `dapr-mastra-harness` | owner-authenticated per-run OpenShell workspace | Dapr invoke to the Mastra harness | provider/platform credentials stay with the harness; hands receive no platform credentials |
-| `harness` + `sandbox-executor` (`dapr-mastra-local`, explicit selection) | Mastra harness | scoped sandbox executor | Dapr invoke plus owner-scoped executor transport | executor holds only its execution credential |
-| `per-session-pod` (CLI, browser, and `cua-*` adapters) | the `agent-host-<gen>` Sandbox pod | the same pod | dedicated `agent-session-*` app-id reached by pod IP on port 8002 | loop and tools share the pod's secrets |
-| `harness` + `openshell-shared` (`dapr-agent-py`, explicitly selectable; legacy default) | static-app-id `dapr-agent-harness` Deployment (2 replicas, PDB) | the per-run OpenShell workspace named by `childInput.sandboxName`; NO per-session host is built (`runtimeSandboxName` null, `runtimeHostOwned` false) | Dapr invoke to the harness | OpenShell receives no platform credentials at all |
-| `harness` + `sandbox-executor` (`dapr-agent-py-local`) | the same harness Deployment | the per-session pod as a sandbox executor via `POST /executor/exec` | Dapr invoke to the harness; harness -> executor with the executor token | executor pod: no daprd, no provider keys, no `DATABASE_URL`, no `INTERNAL_API_TOKEN`; only its per-session `SANDBOX_EXECUTOR_TOKEN` from Secret `agent-host-cred-<gen>` |
+| `harness` + `openshell-shared` (`dapr-mastra`, `defaultRuntimeId` for interactive drafts/Agent Lab) | replicated `dapr-mastra-harness` | owner-authenticated per-run OpenShell workspace (in previews, brain-only sessions stay zero-pod) | Dapr invoke to the Mastra harness | provider/platform credentials stay with the harness; previews route natively over `preview-runtime-egress:7000` (`#5794`); hands receive no platform credentials |
+| `harness` + `sandbox-executor` (`dapr-mastra-local`, explicit or auto preview workspace cutover `#5794`) | Mastra harness | scoped `sandbox-executor` (`executionClass: "dapr-agent-py-local"`) | Dapr invoke plus owner-scoped executor transport | executor holds only its execution credential; preview harness uses `preview-runtime-egress:7000` |
+| `per-session-pod` / Tier A warm harness / Tier B `team` (`claude-executor-py`, `codex-executor-py`, `google-executor-py`) | per-session or team `agent-host-<gen>` Sandbox pod, or Tier A `*-executor-harness` Deployment (0-Sandbox when shell-free under `runtimeIsolation: "auto"`) | pod-local workspace (or MCP/browser tools only on Tier A; companion OpenShell Hand for `RegressionProof`) | pod IP `:8002` for `agent-session-*` pods; Dapr invoke (`sharedHarnessAppIdConfigKey`) for Tier A harnesses | physical dev: default `authMode: "user_subscription"` via `cliAuth` (Tier A uses ephemeral `executor-auth` broker) or opt-in `"api_key"`; preview: auto-defaults to zero-credential `authMode: "preview_broker"` (`preview-broker-inert` -> `preview-runtime-egress:7000`, `#5781`/`#5792`) |
+| `per-session-pod` (CLI, browser, and `cua-*` adapters) | the `agent-host-<gen>` Sandbox pod | the same pod | dedicated `agent-session-*` app-id reached by pod IP on port 8002 | loop and tools share pod secrets (`cua-agent-py` & `browser-use-agent` route over `preview-runtime-egress:7000` in previews, `#5793`/`#5795`) |
+| `harness` + `openshell-shared` (`dapr-agent-py`, explicitly selectable; legacy default) | static-app-id `dapr-agent-harness` Deployment (2 replicas, PDB) | per-run OpenShell workspace (`childInput.sandboxName`; NO per-session host; in previews, brain-only stays zero-pod) | Dapr invoke to the harness | OpenShell receives no platform credentials; previews route natively over `preview-runtime-egress:7000` (`#5793`) |
+| `harness` + `sandbox-executor` (`dapr-agent-py-local`, explicit or auto preview workspace cutover `#5794`) | the same harness Deployment | per-session pod as `sandbox-executor` via `POST /executor/exec` | Dapr invoke to harness; harness -> executor with executor token | executor pod: no daprd, no provider keys, no `DATABASE_URL`, no `INTERNAL_API_TOKEN`; only per-session `SANDBOX_EXECUTOR_TOKEN` from Secret `agent-host-cred-<gen>` |
+
+### Durable Executor Runtimes & Preview Egress / Workspace Cutover
+
+Built on CNCF Apache-2.0 `dapr-agents==1.1.1` (`AgentExecutorBase`) +
+`dapr[workflow]==1.19.0` + shared `services/shared/executor_host/`:
+
+- **Auth & preview egress:** physical dev defaults to `authMode:
+  "user_subscription"` (`cliAuth`, API keys stripped) with explicit opt-in
+  `"api_key"`. Inside previews (`PREVIEW_RUNTIME_EGRESS_URL`), headless durable
+  executors (`claude-executor-py`, `codex-executor-py`, `google-executor-py` —
+  never `interactiveTerminal` CLIs) auto-default omitted/`user_subscription` to
+  **`authMode: "preview_broker"`** (`#5781`/`#5792`/`#5795`): inert
+  `preview-broker-inert` key routed to multi-protocol
+  `http://preview-runtime-egress.workflow-builder.svc.cluster.local:7000`
+  (`/v1/{chat/completions,messages,responses}`, `/v1beta/models/*`), OAuth/API
+  keys stripped, fail-closed 403 outside previews. `google-executor-py` runs a
+  pure-Python native Gemini runner under Restricted PSS without `agy` (`#5795`).
+- **Placement tiers & preview workspace cutover:** Tier A warm harnesses
+  (`*-executor-harness` via `sharedHarnessAppIdConfigKey`, 0-Sandbox under
+  `runtimeIsolation: "auto"`, ephemeral `/api/internal/sessions/{id}/executor-auth`,
+  16 MiB gRPC `stacks#19205`); Tier B `podSharing: "team"`; writable runs use
+  per-session `*-executor-py-sandbox`. Inside previews
+  (`PREVIEW_HOST_RUNTIMES_DISABLED=true`, `src/lib/domain/preview-workspace-runtime.ts`,
+  `#5794`), workspace-needing `dapr-mastra` -> `dapr-mastra-local` and
+  `dapr-agent-py` -> `dapr-agent-py-local` cut over onto `sandbox-executor`
+  while brain-only sessions (`builtinTools: []`, no repo/sandbox/skill/attachment/checkpoint
+  workspace) stay zero-pod.
+- **Durable continuity & guardrails:** owner-scoped `DaprSessionStore`
+  (`agent_py_state`) persists native state via atomic A/B slot swap (`#5633`)
+  with 14-day sliding TTL (`EXECUTOR_TRANSCRIPT_TTL_SECONDS`, default
+  `1_209_600`s, `0` disables, `#5637`), interactive `continue_as_new()`
+  rollover (`#5634`), second-strike approval termination (`max_approval_rounds`,
+  `terminationReason: "approval_round_limit"`, `#5637`), S3 code checkpoints on
+  turn/finalize (`#5608`), and allowlisted `Skill` tool on Claude/Codex
+  (`#5627`/`#5631`).
 
 - The `shared-pool` host mode, `agent-runtime-pool-*` workloads, the standing
   `dapr-agent-py` Deployment, and the `dapr-agent-py-harness` alias are RETIRED
@@ -137,8 +177,9 @@ the tools run (`docs/harness-host.md`):
 - `dapr-mastra` newly served models (`zai/glm-5.4`, `openai/gpt-6.2-sol`,
   `googleai/gemini-4-neon`, `anthropic/claude-haiku-5-5`) are declared via
   `capabilities.modelServability`. For Mastra concurrency limiting, durable
-  429/529 retry backoff, `agent.llm_usage` fields, delta-span suppression, and
-  workspace size errors, read
+  429/529 retry backoff, `agent.llm_usage` fields, delta-span suppression,
+  workspace size errors, native multi-protocol preview egress (`#5794`), and
+  preview workspace cutover, read
   [Mastra runtime resiliency](references/mastra-runtime-resiliency.md).
 
 ## Error feedback and evidence size
@@ -222,7 +263,7 @@ evidence through the existing archive contract without printing credentials.
 | Promote a run's code to a PR     | `promote_run_to_pr`                                                                     |
 | Edit prompts or presets          | Prompt Workbench components, prompt APIs, and current prompt docs                      |
 | Diagnose a rollout               | Use `gitops`                                                                           |
-| Develop or inspect runs inside a preview | Use `preview-environments`; start at `/previews`, then use the exact `/dev/system` detail and host `/runs` surfaces |
+| Develop or inspect runs inside a preview | Use `preview-environments`: live attach (`attach_preview_workspace` / `pnpm preview:attach`), RefSeed (`pr/<n>` & `branch/<name>`), or `development_run_*` via `/previews` and host `/runs` |
 | Explain capacity or admission    | Start at `/workspaces/<slug>/capacity/debug`; use `kubernetes-capacity` for queue, observer, PSI, or policy work |
 | Run or compare SWE-bench, Harbor, or evals | Use `evaluations`; campaign detail owns score, duration, token/tool, cost, and trial-trace analytics; execution is dev-only |
 
@@ -250,15 +291,15 @@ evidence through the existing archive contract without printing credentials.
   preview-local activity and sealed evidence enter only through federated,
   read-only application ports. Presentation code must not know preview database
   credentials, namespaces, broker URLs, or Kubernetes clients.
-- Preview development uses `development_run_get` / `development_run_follow_output`
-  and `development_run_{checkpoint,fork,handoff,reproduce}`; generic continuation
-  is not a second preview path. Fork restores a durable checkpoint atomically
-  before turn 1; current-generation verification persists an accepted candidate
-  before optional demo/delivery. Do not stop an active builder session directly
-  (409 `active_development_run_session` -> call `development_run_cancel`). A
-  `system-live` tree with no rendered delta is a no-op; cancellation releases
-  application adoption before infrastructure ownership and restores baseline
-  before ArgoCD resumes.
+- Preview workspaces share `PreviewWriteLease` single-writer exclusivity across
+  live attach (`attach_preview_workspace` / `pnpm preview:attach`), RefSeed,
+  and `DevelopmentRun` (`development_run_get` with `view: "summary"`/`waitFor`,
+  `development_run_follow_output`, `development_run_{checkpoint,fork,handoff,reproduce}`).
+  Generic continuation is not a preview path; fork restores a durable checkpoint
+  atomically before turn 1; active builder sessions refuse direct stop (409
+  `active_development_run_session` -> `development_run_cancel`). A `system-live`
+  tree with no rendered delta is a no-op; cancel restores baseline before ArgoCD
+  resumes.
 - Agent MCP configuration is resolved at session launch. Project access is the
   ceiling; per-agent allowed tools can only narrow it.
 - OAuth and ActivePieces credentials are reference-forwarded. Plaintext must not
@@ -452,6 +493,6 @@ A workflow change is complete when:
 
 ## Canonical Sources
 
-- Docs: `docs/{dynamic-script-authoring-guide,dynamic-script-workflows,workflow-mcp-server,durable-session-runtime-contract,workflow-lifecycle-termination,goal-loop,mcp-agent-workflows,workflow-artifacts,execution-evidence,session-resource-metrics-and-kueue-admission,harness-host,context-strategy,provider-retry-capacity}.md`
-- Registry & conformance: `services/shared/runtime-registry.json`, `services/shared/runtime_conformance/`, `scripts/runtime-conformance/`, `scripts/probes/orchestrator-roll-proof.sh`
-- Services & server: `services/{workflow-orchestrator,workflow-mcp-server,dapr-mastra}/`, `src/lib/server/{application,lifecycle,agents,goals}/`, `src/lib/server/mcp-connections.ts`
+- Docs: `docs/{dynamic-script-authoring-guide,dynamic-script-workflows,workflow-mcp-server,durable-session-runtime-contract,workflow-lifecycle-termination,goal-loop,mcp-agent-workflows,workflow-artifacts,execution-evidence,session-resource-metrics-and-kueue-admission,harness-host,context-strategy,provider-retry-capacity,preview-environments,credential-boundary}.md`
+- Registry & conformance: `services/shared/runtime-registry.json`, `services/shared/runtime_conformance/`, `services/shared/executor_host/`, `scripts/runtime-conformance/`, `scripts/probes/orchestrator-roll-proof.sh`
+- Services & server: `services/{workflow-orchestrator,workflow-mcp-server,dapr-mastra,claude-executor-py,codex-executor-py,google-executor-py}/`, `src/lib/server/{application,lifecycle,agents,goals}/`, `src/lib/server/mcp-connections.ts`
