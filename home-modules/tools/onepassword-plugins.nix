@@ -23,23 +23,21 @@
     # CLI Tool Wrappers using op run
     # =============================================================
 
-    # GitHub CLI with 1Password token injection
+    # Reuse GitHub CLI's login before consulting 1Password.
     gh() {
-      if [ "$1" = "auth" ]; then
+      if [ "''${1:-}" = "auth" ] ||
+         ${pkgs.gh}/bin/gh auth token --hostname "''${GH_HOST:-github.com}" >/dev/null 2>&1; then
         ${pkgs.gh}/bin/gh "$@"
-        return $?
-      fi
-
-      if op account list &> /dev/null 2>&1; then
-        local env_file=$(mktemp)
-        echo 'GH_TOKEN="op://Employee/Github Personal Access Token/token"' > "$env_file"
-        op run --env-file="$env_file" -- ${pkgs.gh}/bin/gh "$@"
-        local exit_code=$?
-        rm -f "$env_file"
-        return $exit_code
+      elif op account list >/dev/null 2>&1; then
+        gh-op "$@"
       else
         ${pkgs.gh}/bin/gh "$@"
       fi
+    }
+
+    gh-op() {
+      GH_TOKEN='op://Employee/Github Personal Access Token/token' \
+        op run -- ${pkgs.gh}/bin/gh "$@"
     }
 
     # Hetzner Cloud CLI
@@ -137,7 +135,7 @@
 
       echo ""
       echo "Configured tools (op run):"
-      echo "  ✅ gh      - GitHub CLI"
+      echo "  ✅ gh-op   - GitHub CLI with the 1Password token (gh uses its saved login first)"
       echo "  ✅ hcloud  - Hetzner Cloud CLI"
       echo "  ✅ openai  - OpenAI CLI"
       echo "  ✅ argocd  - Argo CD CLI"
@@ -182,7 +180,7 @@
       echo "======================"
       echo ""
       echo "Configured tools (credentials via op run):"
-      echo "  gh      - op://Employee/Github Personal Access Token/token"
+      echo "  gh-op   - op://Employee/Github Personal Access Token/token (gh uses its saved login first)"
       echo "  hcloud  - op://CLI/Hetzner Cloud API/token"
       echo "  openai  - op://CLI/OPENAI_API_KEY/api key"
       echo "  argocd  - op://CLI/.../auth token"
