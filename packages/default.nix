@@ -35,7 +35,7 @@
       # Read-only prediction markets MCP server (Kalshi/Polymarket/PredictIt)
       prediction-markets-mcp = pkgs.callPackage ./prediction-markets-mcp.nix { };
 
-      # OpenAI Codex CLI — 0.171.0 with GPT-6.1 Sol support
+      # OpenAI Codex CLI — 0.177.1
       codex = pkgs.callPackage ./codex.nix { };
 
       # Google Antigravity CLI — 1.5.13 with Gemini 4 Argon
