@@ -34,7 +34,8 @@ buildNpmPackage rec {
     cp ${./kimi-webbridge/package-lock.json} package-lock.json
 
     substituteInPlace src/mcp.js \
-      --replace-fail 'port: CONFIG.WS_PORT,' 'port: CONFIG.WS_PORT, host: "127.0.0.1",'
+      --replace-fail 'port: CONFIG.WS_PORT,' 'port: CONFIG.WS_PORT, host: "127.0.0.1",' \
+      --replace-fail '            default:' '            case "ping": this.#send({ type: "pong" }); break; default:'
   '';
 
   npmDepsHash = "sha256-UsxvFITnyXSDjeaVTxuCuj47Qq7lZQBprxh4VNHsvyo=";

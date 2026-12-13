@@ -213,7 +213,10 @@ in
         Type = "oneshot";
         ExecStart = "${reportScript}/bin/disk-usage-report";
         Nice = 19;
-        IOSchedulingClass = "best-effort";
+        IOSchedulingClass = "idle";
+        # Cap dentry/inode slab accumulation during `du /nix/store` so the
+        # periodic report cannot evict active desktop apps into swap on 8 GiB hosts.
+        MemoryHigh = "256M";
         StandardOutput = "journal";
         StandardError = "journal";
         SyslogIdentifier = "disk-usage-report";
@@ -245,7 +248,8 @@ in
         Type = "oneshot";
         ExecStart = "${cleanupScript}/bin/disk-cleanup-low-risk";
         Nice = 19;
-        IOSchedulingClass = "best-effort";
+        IOSchedulingClass = "idle";
+        MemoryHigh = "256M";
         StandardOutput = "journal";
         StandardError = "journal";
         SyslogIdentifier = "disk-cleanup-low-risk";

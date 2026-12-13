@@ -621,14 +621,36 @@ in
   # not in swapDevices) and can be deleted to reclaim 16 GiB.
   boot.resumeDevice = "/dev/disk/by-uuid/2d05acef-3fb1-4264-be73-8a71fcaeab1d";
 
+  # Swap: zram-first in compressed RAM (priority 100 > NVMe swap partition).
+  # Hibernation continues to use boot.resumeDevice while runtime paging stays
+  # in compressed memory instead of spilling gigabytes onto NVMe.
+  zramSwap = {
+    enable = true;
+    memoryPercent = 50;
+    priority = 100;
+  };
+
+  # Kill runaway browser renderers before swap exhaustion livelocks the laptop.
+  services.earlyoom = {
+    enable = true;
+    freeMemThreshold = 5;
+    freeSwapThreshold = 10;
+    extraArgs = [
+      "--avoid" "^(\\.claude-unwrapp|claude|codex-raw|codex|antigravity|sway|herdr|sshd|tailscaled)$"
+      "--prefer" "^(chrome|chromium)"
+    ];
+  };
+
   # Memory management + TCP congestion control for Wi-Fi
   boot.kernel.sysctl = {
-    "vm.swappiness" = 10;
+    "vm.swappiness" = 60;
+    "vm.page-cluster" = 0; # disable swap readahead (wasteful on zram)
     "vm.vfs_cache_pressure" = 50;
     "vm.dirty_background_ratio" = 5;
     "vm.dirty_ratio" = 10;
     # Laptop-optimized writeback (less aggressive)
     "vm.laptop_mode" = 5;
+    "kernel.sysrq" = 244;
     "net.ipv4.tcp_congestion_control" = lib.mkForce "cubic";
     "net.core.default_qdisc" = lib.mkForce "fq_codel";
     "net.ipv4.tcp_limit_output_bytes" = 262144;

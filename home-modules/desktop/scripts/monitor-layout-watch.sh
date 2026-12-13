@@ -56,20 +56,54 @@ apply_layout() {
 # externals stay live. Watching the lid state here guarantees that opening or
 # closing the laptop recovers within 1s even if Sway's lid bindswitch is missed.
 watch_output_states() {
-  local last_mtime="" cur_mtime
-  local last_lid="" cur_lid
+  local last_state="" cur_state=""
+  local last_lid="" cur_lid=""
+  local lid_file=""
+  local candidate
+  for candidate in /proc/acpi/button/lid/*/state; do
+    if [ -r "$candidate" ]; then
+      lid_file="$candidate"
+      break
+    fi
+  done
+
+  # Zero-fork sleep using an unlinked O_RDWR FIFO + bash builtin `read -t`.
+  # Avoids spawning `stat`, `cat`, and `sleep` every second (which burned >30s
+  # of CPU per half hour on laptops).
+  local timer_fifo="${XDG_RUNTIME_DIR:-/tmp}/monitor-layout-watch.$$.fifo"
+  local use_fifo=0
+  if mkfifo "$timer_fifo" 2>/dev/null; then
+    exec 9<>"$timer_fifo"
+    rm -f "$timer_fifo"
+    use_fifo=1
+  fi
+
+  local initialized=0
   while :; do
-    cur_mtime="$(stat -c %Y "$STATE_FILE" 2>/dev/null || echo "")"
-    cur_lid="$(cat /proc/acpi/button/lid/*/state 2>/dev/null || echo "")"
-    if [ -n "$cur_mtime" ] && [ "$cur_mtime" != "$last_mtime" ]; then
-      [ -n "$last_mtime" ] && apply_layout
-      last_mtime="$cur_mtime"
+    cur_state=""
+    if [ -r "$STATE_FILE" ]; then
+      IFS= read -r -d '' cur_state < "$STATE_FILE" 2>/dev/null || true
     fi
-    if [ -n "$cur_lid" ] && [ "$cur_lid" != "$last_lid" ]; then
-      [ -n "$last_lid" ] && apply_layout
-      last_lid="$cur_lid"
+    cur_lid=""
+    if [ -n "$lid_file" ] && [ -r "$lid_file" ]; then
+      IFS= read -r cur_lid < "$lid_file" 2>/dev/null || true
     fi
-    sleep 1
+    if [ "$initialized" = 1 ]; then
+      if [ "$cur_state" != "$last_state" ]; then
+        apply_layout
+      elif [ -n "$cur_lid" ] && [ "$cur_lid" != "$last_lid" ]; then
+        apply_layout
+      fi
+    else
+      initialized=1
+    fi
+    last_state="$cur_state"
+    last_lid="$cur_lid"
+    if [ "$use_fifo" = 1 ]; then
+      read -r -t 2 -u 9 _ 2>/dev/null || true
+    else
+      sleep 2
+    fi
   done
 }
 watch_output_states &

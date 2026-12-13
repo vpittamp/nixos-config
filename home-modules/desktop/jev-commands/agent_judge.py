@@ -340,7 +340,7 @@ def agents_on(host: dict[str, str]) -> list[dict[str, Any]]:
     return rows
 
 
-def agents() -> tuple[list[dict[str, Any]], list[str]]:
+def agents(skip_hosts: set[str] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
     """Every agent on every reachable herdr.
 
     An unreachable host is reported, not fatal: a laptop that is asleep should
@@ -349,7 +349,12 @@ def agents() -> tuple[list[dict[str, Any]], list[str]]:
     """
     rows: list[dict[str, Any]] = []
     unreachable: list[str] = []
+    skipped = skip_hosts or set()
     for host in hosts():
+        name = str(host.get("host") or "").lower()
+        if name in skipped:
+            unreachable.append(f"{host['host']}: backoff")
+            continue
         try:
             rows.extend(agents_on(host))
         except JevError as exc:
@@ -761,10 +766,34 @@ def save_store(store: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     store["updated_at"] = int(time.time())
     # Atomic: the shell file-watches this and must never read a half-written
-    # object.
+    # object. Compact JSON keeps disk writes and shell parsing small.
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(store, indent=1))
+    temporary.write_text(json.dumps(store, separators=(",", ":")))
     os.replace(temporary, path)
+
+
+def prune_dead_verdicts(
+    verdicts: dict[str, Any],
+    seen: set[str],
+    unreachable: list[str],
+) -> bool:
+    """Drop verdicts for vanished panes on hosts that were actually reached.
+
+    Verdicts belonging to an unreachable/asleep host are preserved.
+    Returns True if any stale entries were removed.
+    """
+    unreachable_hosts = {
+        str(problem).split(":", 1)[0].strip().lower() for problem in unreachable
+    }
+    reached = {
+        str(row["host"]).lower() for row in hosts()
+    } - unreachable_hosts
+    removed = False
+    for key in [k for k in verdicts if k not in seen]:
+        if str(verdicts[key].get("host") or "").lower() in reached:
+            verdicts.pop(key, None)
+            removed = True
+    return removed
 
 
 def stale(verdict: dict[str, Any], agent: dict[str, Any], recheck: int) -> bool:
@@ -812,15 +841,12 @@ def sweep(force: bool = False, only: str | None = None) -> dict[str, Any]:
     # no row when the thing it describes no longer exists. Verdicts belonging
     # to a host that simply could not be reached are kept: an asleep laptop has
     # not ended its sessions, and clearing them would claim it had.
+    pruned = False
     if not only:
-        reached = {row["host"] for row in hosts()} - {
-            str(problem).split(":", 1)[0] for problem in unreachable
-        }
-        for key in [k for k in verdicts if k not in seen]:
-            if str(verdicts[key].get("host") or "") in reached:
-                verdicts.pop(key, None)
+        pruned = prune_dead_verdicts(verdicts, seen, unreachable)
 
-    save_store(store)
+    if judged or pruned or not store_path().exists():
+        save_store(store)
     return {
         "judged": judged,
         "agents": len(live),
@@ -866,6 +892,14 @@ def cmd_once(args: argparse.Namespace) -> int:
     return 1 if result["failed"] and not result["judged"] else 0
 
 
+def _store_stat() -> tuple[int, int] | None:
+    try:
+        st = store_path().stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
 def cmd_watch(args: argparse.Namespace) -> int:
     """Poll herdr and judge what changed.
 
@@ -874,27 +908,70 @@ def cmd_watch(args: argparse.Namespace) -> int:
     The debounce matters more than the interval: a burst of output bumps the
     revision many times, and each bump is otherwise a paid request.
     """
-    interval = env_float("AGENT_JUDGE_INTERVAL", 3.0)
+    interval = env_float("AGENT_JUDGE_INTERVAL", 8.0)
     debounce = env_float("AGENT_JUDGE_DEBOUNCE", 2.5)
+    lines = env_int("AGENT_JUDGE_LINES", 15)
+    recheck = env_int("AGENT_JUDGE_RECHECK_SECONDS", 120)
+    max_host_backoff = env_float("AGENT_JUDGE_HOST_MAX_BACKOFF", 240.0)
     settled: dict[str, tuple[Any, float]] = {}
+    # Per-host failure backoff so an offline/headless remote (e.g. surface-pro3)
+    # is not hammered with SSH attempts on every tick.
+    host_failures: dict[str, int] = {}
+    host_retry_after: dict[str, float] = {}
     complained = False
+    cached_store: dict[str, Any] | None = None
+    cached_stat: tuple[int, int] | None = None
 
     while True:
-        live, unreachable = agents()
-        if unreachable and not complained:
-            for problem in unreachable:
+        now = time.time()
+        skip_hosts = {
+            host_name for host_name, retry_at in host_retry_after.items()
+            if now < retry_at
+        }
+        live, unreachable = agents(skip_hosts=skip_hosts)
+        failed_hosts: set[str] = set()
+        for problem in unreachable:
+            host_name = str(problem).split(":", 1)[0].strip().lower()
+            if not host_name or problem.endswith(": backoff"):
+                continue
+            failed_hosts.add(host_name)
+            failures = host_failures.get(host_name, 0) + 1
+            host_failures[host_name] = failures
+            delay = min(max_host_backoff, interval * (2 ** min(failures, 6)))
+            host_retry_after[host_name] = now + delay
+        for row in hosts():
+            host_name = str(row["host"]).lower()
+            if host_name not in failed_hosts and host_name not in skip_hosts:
+                host_failures.pop(host_name, None)
+                host_retry_after.pop(host_name, None)
+
+        real_unreachable = [p for p in unreachable if not p.endswith(": backoff")]
+        if real_unreachable and not complained:
+            for problem in real_unreachable:
                 print(f"agent-judge: {problem}", file=sys.stderr)
             complained = True
-        elif not unreachable:
+        elif not real_unreachable and not skip_hosts:
             complained = False
+
+        current_stat = _store_stat()
+        if cached_store is None or current_stat != cached_stat:
+            cached_store = load_store()
+            cached_stat = current_stat
+        store = cached_store
+        verdicts = store["verdicts"]
+
+        seen = {verdict_key(a) for a in live if a.get("pane_id")}
+        dirty = prune_dead_verdicts(verdicts, seen, unreachable)
+
         if not live:
-            time.sleep(max(interval, 5.0))
+            if dirty:
+                save_store(store)
+                cached_stat = _store_stat()
+            time.sleep(max(interval, 8.0))
             continue
 
         now = time.time()
-        store = load_store()
-        recheck = env_int("AGENT_JUDGE_RECHECK_SECONDS", 120)
-        ready = []
+        ready: list[tuple[str, dict[str, Any]]] = []
         for agent in live:
             if not agent.get("pane_id"):
                 continue
@@ -904,22 +981,26 @@ def cmd_watch(args: argparse.Namespace) -> int:
             if not previous or previous[0] != revision:
                 settled[key] = (revision, now)
                 continue
-            cached = store["verdicts"].get(key)
+            cached = verdicts.get(key)
             if cached and not stale(cached, agent, recheck):
                 continue
             if now - previous[1] >= debounce:
-                ready.append(key)
+                ready.append((key, agent))
 
-        for key in ready:
+        for key, agent in ready:
             if not spend():
                 break
             try:
-                sweep(only=key)
+                verdicts[key] = judge(agent, lines, verdicts.get(key))
+                dirty = True
             except JevError as exc:
                 print(f"agent-judge: {exc}", file=sys.stderr)
 
-        alive = {verdict_key(a) for a in live}
-        for key in [k for k in settled if k not in alive]:
+        if dirty:
+            save_store(store)
+            cached_stat = _store_stat()
+
+        for key in [k for k in settled if k not in seen]:
             settled.pop(key, None)
 
         time.sleep(interval)

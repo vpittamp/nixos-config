@@ -106,6 +106,38 @@ export function buildHerdrProxyEvent(
     );
   }
 
+  // Strip remote peer entries from payload.herdr as well so peer-only
+  // generations, hosts, spaces, and remote errors are not reflected back to
+  // remote subscribers.
+  if (payload.herdr && typeof payload.herdr === "object" && !Array.isArray(payload.herdr)) {
+    const localHerdr: Record<string, unknown> = {
+      ...(payload.herdr as Record<string, unknown>),
+    };
+    delete localHerdr.remote_herdr_generation;
+    if (Array.isArray(localHerdr.spaces)) {
+      localHerdr.spaces = localHerdr.spaces.filter((row) =>
+        !row || typeof row !== "object" || Array.isArray(row)
+          ? true
+          : (row as Record<string, unknown>).is_current_host !== false
+      );
+    }
+    if (Array.isArray(localHerdr.hosts)) {
+      localHerdr.hosts = localHerdr.hosts.filter((row) =>
+        !row || typeof row !== "object" || Array.isArray(row)
+          ? true
+          : (row as Record<string, unknown>).is_current_host !== false
+      );
+    }
+    if (Array.isArray(localHerdr.errors)) {
+      localHerdr.errors = localHerdr.errors.filter((row) =>
+        !row || typeof row !== "object" || Array.isArray(row)
+          ? true
+          : (row as Record<string, unknown>).remote !== true
+      );
+    }
+    payload.herdr = localHerdr;
+  }
+
   return {
     schema_version: "i3pm.herdr_proxy.event.v1",
     protocol_version: 1,
@@ -117,6 +149,88 @@ export function buildHerdrProxyEvent(
     changed_keys: changedKeys,
     timestamp: event.timestamp || Date.now(),
     payload,
+  };
+}
+
+const VOLATILE_SNAPSHOT_KEYS = new Set([
+  "age_seconds",
+  "freshness",
+  "git_freshness",
+  "git_tooltip",
+  "snapshot_at",
+  "status_tooltip",
+]);
+
+function stripVolatileFields(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripVolatileFields(item));
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      if (VOLATILE_SNAPSHOT_KEYS.has(key)) {
+        continue;
+      }
+      out[key] = stripVolatileFields((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+}
+
+function localProxyMaterialSignature(proxyEvent: Record<string, unknown>): string | null {
+  const payload = asRecord(proxyEvent.payload);
+  const hasSessions = Array.isArray(payload.active_ai_sessions);
+  const hasHerdr = payload.herdr !== undefined && typeof payload.herdr === "object" && !Array.isArray(payload.herdr);
+  const hasFocus = payload.focus_state !== undefined && typeof payload.focus_state === "object" && !Array.isArray(payload.focus_state);
+  if (!hasSessions && !hasHerdr && !hasFocus) {
+    return null;
+  }
+  const herdr = asRecord(payload.herdr);
+  const focusState = asRecord(payload.focus_state);
+  const statusObj = asRecord(herdr.status);
+  const serverObj = asRecord(statusObj.server);
+  return JSON.stringify({
+    local_herdr_generation: Number(herdr.local_herdr_generation ?? 0),
+    active_ai_sessions: hasSessions ? stripVolatileFields(payload.active_ai_sessions) : null,
+    spaces: Array.isArray(herdr.spaces) ? stripVolatileFields(herdr.spaces) : null,
+    server_running: serverObj.running ?? null,
+    status_success: statusObj.success ?? null,
+    errors: Array.isArray(herdr.errors) ? stripVolatileFields(herdr.errors) : null,
+    focus: hasFocus
+      ? {
+        current_herdr_pane_id: String(focusState.current_herdr_pane_id || ""),
+        current_herdr_host: String(focusState.current_herdr_host || ""),
+        current_session_key: String(focusState.current_session_key || ""),
+        active_session: stripVolatileFields(focusState.active_session ?? null),
+      }
+      : null,
+  });
+}
+
+/**
+ * Stateful stream filter for `i3pm herdr-proxy events`.
+ *
+ * When a daemon aggregates remote hosts (full mesh), receiving a remote update
+ * triggers a local dashboard event even though THIS host's own Herdr state did
+ * not change. Without suppressing those remote-only events, peers bounce
+ * `herdr.changed` back and forth in an infinite amplification loop.
+ */
+export function createHerdrProxyEventFilter(): (event: StateChangeEvent) => Record<string, unknown> | null {
+  let lastSignature: string | null = null;
+  return (event: StateChangeEvent): Record<string, unknown> | null => {
+    const proxyEvent = buildHerdrProxyEvent(event);
+    if (!proxyEvent) {
+      return null;
+    }
+    const signature = localProxyMaterialSignature(proxyEvent);
+    if (signature !== null && signature === lastSignature) {
+      return null;
+    }
+    if (signature !== null) {
+      lastSignature = signature;
+    }
+    return proxyEvent;
   };
 }
 
@@ -168,8 +282,9 @@ export async function herdrProxyCommand(args: string[], _flags: CommandOptions):
       }, 5000);
       Deno.unrefTimer(ppidInterval);
 
+      const filterProxyEvent = createHerdrProxyEventFilter();
       for await (const event of client.subscribeToStateChanges()) {
-        const proxyEvent = buildHerdrProxyEvent(event);
+        const proxyEvent = filterProxyEvent(event);
         if (!proxyEvent) {
           continue;
         }

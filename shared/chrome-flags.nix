@@ -144,7 +144,6 @@ rec {
     "enable-webmcp-testing@1"
     "prompt-api@1"
     "prompt-api-tool-use@1"
-    "top-chrome-touch-ui@3"
     "top-chrome-touch-ui@1"
     "enable-desktop-pwas-tab-strip@1"
     "enable-desktop-pwas-tab-strip-settings@1"

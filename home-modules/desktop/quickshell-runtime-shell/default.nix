@@ -924,24 +924,41 @@ PY
     bindings="$runtime/touch-map.state"    # written by touch-map
 
     last=""
-    while :; do
+    emit_state() {
+      local cur line
       # Presence of the saved-scales file is the authoritative "on" signal. The
       # output scale alone is not: the user may have chosen 2.0 themselves, and
       # the chip must not then claim touch mode owns it.
       if [ -s "$saved" ]; then
         cur=on
-      elif ${pkgs.gnugrep}/bin/grep -qP '\ttouch$' "$bindings" 2>/dev/null; then
-        cur=off
       else
         cur=none
+        if [ -r "$bindings" ]; then
+          while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+              *$'\t'touch)
+                cur=off
+                break
+                ;;
+            esac
+          done < "$bindings"
+        fi
       fi
 
       if [ "$cur" != "$last" ]; then
         printf '%s\n' "$cur"
         last="$cur"
       fi
-      sleep 1
-    done
+    }
+
+    emit_state
+    while IFS= read -r changed_name; do
+      case "$changed_name" in
+        touch-mode.saved|touch-map.state)
+          emit_state
+          ;;
+      esac
+    done < <(${pkgs.inotify-tools}/bin/inotifywait -q -m -e close_write,moved_to,create,delete,attrib --format '%f' "$runtime" 2>/dev/null)
   '';
 
   # On-screen keyboard visibility feed for the shell. osk-toggle records every
@@ -951,17 +968,27 @@ PY
   # on change, plus one line at startup.
   oskStatusScript = pkgs.writeShellScriptBin "quickshell-osk-status" ''
     set -uo pipefail
-    state_file="''${XDG_RUNTIME_DIR:-/tmp}/osk.state"
+    runtime="''${XDG_RUNTIME_DIR:-/tmp}"
+    state_file="$runtime/osk.state"
     last=""
-    while :; do
-      cur="$(cat "$state_file" 2>/dev/null | ${pkgs.coreutils}/bin/cut -d' ' -f1)"
+    emit_state() {
+      local cur=""
+      if [ -r "$state_file" ]; then
+        IFS=' ' read -r cur _ < "$state_file" 2>/dev/null || cur=""
+      fi
       cur="''${cur:-hidden}"
       if [ "$cur" != "$last" ]; then
         printf '%s\n' "$cur"
         last="$cur"
       fi
-      sleep 0.3
-    done
+    }
+
+    emit_state
+    while IFS= read -r changed_name; do
+      if [ "$changed_name" = "osk.state" ]; then
+        emit_state
+      fi
+    done < <(${pkgs.inotify-tools}/bin/inotifywait -q -m -e close_write,moved_to,create,delete --format '%f' "$runtime" 2>/dev/null)
   '';
 
   # One-shot cast probe for the bar chip: prints a single JSON line and exits.

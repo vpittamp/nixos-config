@@ -218,10 +218,9 @@ Rectangle {
     }
 
     // Alarm rail: the one loud thing in the row, and only for looping, an
-    // irreversible step, or work nobody asked for. It sits outboard of the
-    // status rail so geometry separates the two before colour does, and it
-    // breathes rather than blinking — a pulse reads as "look here" without
-    // demanding the eye the way a blink does.
+    // irreversible step, or work nobody asked for. Uses the shared stepped
+    // attention clock instead of a 60fps infinite opacity animation so an
+    // alarmed row does not force continuous GPU/compositor repaints.
     Rectangle {
         id: alarmRail
         visible: hasAlarm
@@ -232,13 +231,7 @@ Rectangle {
         height: railHeight
         radius: 1
         color: alarmColor
-
-        SequentialAnimation on opacity {
-            running: alarmRail.visible && surfaceVisible
-            loops: Animation.Infinite
-            NumberAnimation { to: 0.45; duration: 1100; easing.type: Easing.InOutSine }
-            NumberAnimation { to: 1.0; duration: 1100; easing.type: Easing.InOutSine }
-        }
+        opacity: (surfaceVisible && sessionRow.visible && !rootObject.attentionBlinkOn) ? 0.45 : 1.0
     }
 
     // Status rail: carries the canonical status hue (not the launcher accent)
@@ -293,8 +286,8 @@ Rectangle {
             border.color: "transparent"
             border.width: 0
 
-            // Radar ping behind the tool icon: blocked is the state that needs
-            // a human, so it gets the strongest motion cue (working rows spin).
+            // Attention halo behind the tool icon: driven by the shared stepped
+            // attention clock (~1.4Hz) instead of two 60fps infinite animations.
             Rectangle {
                 id: blockedPingRing1
                 anchors.centerIn: parent
@@ -304,76 +297,9 @@ Rectangle {
                 color: "transparent"
                 border.color: colorsObject.red
                 border.width: 2
-                opacity: 0
                 visible: sessionRow.blockedPingActive
-
-                SequentialAnimation {
-                    running: sessionRow.blockedPingActive
-                    loops: Animation.Infinite
-
-                    ParallelAnimation {
-                        NumberAnimation {
-                            target: blockedPingRing1
-                            property: "scale"
-                            from: 1.0
-                            to: 1.8
-                            duration: 1400
-                            easing.type: Easing.OutQuad
-                        }
-                        NumberAnimation {
-                            target: blockedPingRing1
-                            property: "opacity"
-                            from: 0.55
-                            to: 0
-                            duration: 1400
-                        }
-                    }
-                }
-            }
-
-            Rectangle {
-                id: blockedPingRing2
-                anchors.centerIn: parent
-                width: iconWrapSize
-                height: iconWrapSize
-                radius: width / 2
-                color: "transparent"
-                border.color: colorsObject.red
-                border.width: 2
-                opacity: 0
-                visible: sessionRow.blockedPingActive
-
-                SequentialAnimation {
-                    running: sessionRow.blockedPingActive
-
-                    // Offset the second ring so the pings alternate instead of
-                    // overlapping into a single thick pulse.
-                    PauseAnimation {
-                        duration: 300
-                    }
-
-                    SequentialAnimation {
-                        loops: Animation.Infinite
-
-                        ParallelAnimation {
-                            NumberAnimation {
-                                target: blockedPingRing2
-                                property: "scale"
-                                from: 1.0
-                                to: 1.8
-                                duration: 1400
-                                easing.type: Easing.OutQuad
-                            }
-                            NumberAnimation {
-                                target: blockedPingRing2
-                                property: "opacity"
-                                from: 0.55
-                                to: 0
-                                duration: 1400
-                            }
-                        }
-                    }
-                }
+                scale: rootObject.attentionBlinkOn ? 1.32 : 1.06
+                opacity: rootObject.attentionBlinkOn ? 0.65 : 0.22
             }
 
             Item {
@@ -384,40 +310,10 @@ Rectangle {
                 scale: 1
                 opacity: toolIconOpacity
 
-                ParallelAnimation {
-                    running: hasMotion
-                    loops: Animation.Infinite
-
-                    SequentialAnimation {
-                        ScaleAnimator {
-                            target: sessionToolIconWrap
-                            from: 0.94
-                            to: 1.12
-                            duration: 800
-                        }
-                        ScaleAnimator {
-                            target: sessionToolIconWrap
-                            from: 1.12
-                            to: 0.94
-                            duration: 800
-                        }
-                    }
-
-                    SequentialAnimation {
-                        OpacityAnimator {
-                            target: sessionToolIconWrap
-                            from: 0.82
-                            to: 1
-                            duration: 800
-                        }
-                        OpacityAnimator {
-                            target: sessionToolIconWrap
-                            from: 1
-                            to: 0.82
-                            duration: 800
-                        }
-                    }
-                }
+                // Working motion is carried by the shared stepped Braille spinner
+                // (activitySpinnerFrame) rather than a 60fps continuous icon
+                // pulse, avoiding continuous QSGRenderThread/MultiEffect/i915
+                // repaints whenever any agent is working.
 
                 IconImage {
                     anchors.centerIn: parent
@@ -775,7 +671,7 @@ Rectangle {
                     opacity: closePending ? 0.75 : 0
 
                     SequentialAnimation on opacity {
-                        running: closePending
+                        running: closePending && surfaceVisible && sessionRow.visible
                         loops: Animation.Infinite
 
                         OpacityAnimator {

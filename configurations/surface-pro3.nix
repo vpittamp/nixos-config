@@ -186,15 +186,35 @@ in
     };
   };
 
-  # Memory management. Diverges from surface.nix (swappiness 10): with 3.7 GiB
-  # of RAM and 8 GiB of swap this machine is expected to swap, and suppressing
-  # it just pushes the box into reclaim stalls instead. 60 is the kernel default.
+  # Swap: zram-first in compressed RAM (priority 100 > disk swap partition).
+  # On a 3.7 GiB RAM host running Home Assistant, absorbing working-set bursts
+  # in compressed RAM avoids SATA SSD swap stalls.
+  zramSwap = {
+    enable = true;
+    memoryPercent = 50;
+    priority = 100;
+  };
+
+  # Guard against OOM freezes while protecting Home Assistant and remote access.
+  services.earlyoom = {
+    enable = true;
+    freeMemThreshold = 5;
+    freeSwapThreshold = 10;
+    extraArgs = [
+      "--avoid" "^(\\.hass-wrapped|hass|sshd|tailscaled|sway|herdr)$"
+      "--prefer" "^(chrome|chromium)"
+    ];
+  };
+
+  # Memory management (zram-first on 3.7 GiB RAM)
   boot.kernel.sysctl = {
     "vm.swappiness" = 60;
+    "vm.page-cluster" = 0; # disable swap readahead (wasteful on zram)
     "vm.vfs_cache_pressure" = 50;
     "vm.dirty_background_ratio" = 5;
     "vm.dirty_ratio" = 10;
     "vm.laptop_mode" = 5;
+    "kernel.sysrq" = 244;
   };
 
   # Boot configuration for standard x86_64 UEFI.

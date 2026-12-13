@@ -1060,6 +1060,7 @@ ShellRoot {
     // the software Qt Quick backend (NVIDIA workaround) costs real CPU on every
     // bar, on every output, for as long as the state lasts.
     property bool anySessionBlocked: false
+    property bool anySessionAlarm: false
     property bool attentionBlinkOn: true
     property string displayApplyTarget: ""
     property string displayApplyStdout: ""
@@ -8511,6 +8512,7 @@ function normalizeLauncherMode(mode) {
         const raw = stringOrEmpty(payload).trim();
         if (!raw) {
             agentJudgements = ({});
+            updateSessionMotionFlags();
             return;
         }
         try {
@@ -8521,6 +8523,7 @@ function normalizeLauncherMode(mode) {
         } catch (error) {
             agentJudgements = ({});
         }
+        updateSessionMotionFlags();
     }
 
     // Verdicts are keyed host:pane. Pane ids are unique per herdr rather than
@@ -11112,6 +11115,7 @@ function normalizeLauncherMode(mode) {
         const sessions = activeSessions();
         let working = false;
         let blocked = false;
+        let alarm = false;
         for (let i = 0; i < sessions.length; i += 1) {
             if (!working && sessionHasMotion(sessions[i])) {
                 working = true;
@@ -11119,13 +11123,17 @@ function normalizeLauncherMode(mode) {
             if (!blocked && sessionPhase(sessions[i]) === "blocked") {
                 blocked = true;
             }
-            if (working && blocked) {
+            if (!alarm && !Qt.colorEqual(sessionAlarmColor(sessions[i]), "transparent")) {
+                alarm = true;
+            }
+            if (working && blocked && alarm) {
                 break;
             }
         }
         anySessionWorking = working;
         anySessionBlocked = blocked;
-        if (!blocked) {
+        anySessionAlarm = alarm;
+        if (!blocked && !alarm) {
             attentionBlinkOn = true;
         }
     }
@@ -11708,20 +11716,22 @@ function normalizeLauncherMode(mode) {
     }
 
     // Single spinner clock shared by every SessionRow (see activitySpinnerFrame).
+    // Paused whenever no SessionRow-hosting surface is visible, and stepped at
+    // ~6.6 Hz (150ms) so active agents stay legible without thrashing i915.
     Timer {
-        interval: 95
+        interval: 150
         repeat: true
-        running: root.anySessionWorking
+        running: root.anySessionWorking && (root.panelVisible || root.launcherVisible || root.exposeVisible)
         onTriggered: root.activitySpinnerFrame = (root.activitySpinnerFrame + 1) % 10
     }
 
-    // Single attention clock shared by every blocked-state indicator. Two steps
-    // per cycle, so a blocked session costs ~3 repaints/second instead of the 60
-    // an infinite opacity animation forces.
+    // Single attention clock shared by every blocked/alarm indicator. Stepped
+    // at 700ms (~1.4 repaints/second) instead of 60fps infinite animations.
     Timer {
-        interval: 340
+        interval: 700
         repeat: true
-        running: root.anySessionBlocked
+        running: (root.anySessionBlocked || root.anySessionAlarm)
+            && (root.panelVisible || root.launcherVisible || root.exposeVisible)
         onTriggered: root.attentionBlinkOn = !root.attentionBlinkOn
     }
 

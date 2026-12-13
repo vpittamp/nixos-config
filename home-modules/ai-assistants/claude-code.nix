@@ -9,7 +9,7 @@ let
 
   # Use claude-code from the dedicated flake for latest version
   # Fall back to nixpkgs-unstable if flake not available
-  baseClaudeCode = inputs.claude-code-nix.packages.${pkgs.system}.claude-code or pkgs-unstable.claude-code or pkgs.claude-code;
+  baseClaudeCode = inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.claude-code or pkgs-unstable.claude-code or pkgs.claude-code;
 
   # Wrapped Claude Code with Chrome integration only.
   claudeCodePackage = pkgs.symlinkJoin {

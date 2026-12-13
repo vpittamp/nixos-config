@@ -162,13 +162,37 @@ in
     };
   };
 
-  # Memory management tweaks
+  # Swap: zram-first in compressed RAM (priority 100 > disk swap partition).
+  # This host has only 8 GiB RAM and a flaky soldered SK hynix BC501 NVMe
+  # (see hardware/surface.nix); absorbing bursts in zram avoids disk-swap
+  # latency stalls and protects the NVMe from swap write bursts.
+  zramSwap = {
+    enable = true;
+    memoryPercent = 50; # ~3.9 GiB compressed swap in RAM
+    priority = 100;
+  };
+
+  # Kill the largest browser/renderer process before swap exhaustion livelocks
+  # the 8 GiB laptop (same posture as configurations/ryzen.nix).
+  services.earlyoom = {
+    enable = true;
+    freeMemThreshold = 5;
+    freeSwapThreshold = 10;
+    extraArgs = [
+      "--avoid" "^(\\.claude-unwrapp|claude|codex-raw|codex|antigravity|sway|herdr|sshd|tailscaled)$"
+      "--prefer" "^(chrome|chromium)"
+    ];
+  };
+
+  # Memory management tweaks (tuned for zram-first on 8 GiB RAM)
   boot.kernel.sysctl = {
-    "vm.swappiness" = 10;
+    "vm.swappiness" = 60;
+    "vm.page-cluster" = 0; # disable swap readahead (wasteful on zram)
     "vm.vfs_cache_pressure" = 50;
     "vm.dirty_background_ratio" = 5;
     "vm.dirty_ratio" = 10;
     "vm.laptop_mode" = 5;
+    "kernel.sysrq" = 244;
     # Prevent cross-interface ARP flux when both USB Ethernet and Wi-Fi
     # (wlp2s0) are connected to the same LAN subnet.
     "net.ipv4.conf.all.arp_ignore" = 1;

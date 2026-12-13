@@ -28,6 +28,7 @@ in
     programs.yazi = {
       enable = true;
       enableBashIntegration = true;
+      shellWrapperName = "yy";
       
       # Zoxide integration keybindings
       keymap = {

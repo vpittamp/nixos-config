@@ -2081,7 +2081,7 @@ PY
         exit 1
       '';
       ExecStart = pkgs.writeShellScript "elephant-launcher-backend" ''
-        exec ${lib.escapeShellArg "${inputs.elephant.packages.${pkgs.system}.default}/bin/elephant"}
+        exec ${lib.escapeShellArg "${inputs.elephant.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/elephant"}
       '';
       Restart = "on-failure";
       RestartSec = 1;

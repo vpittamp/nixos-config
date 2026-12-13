@@ -60,6 +60,7 @@ in
   # Chromium is installed separately for MCP server and development use
   programs.firefox = {
     enable = true;
+    configPath = ".mozilla/firefox";
     package = pkgs.firefox;
     nativeMessagingHosts = [
       # PWA native messaging host - DEPRECATED

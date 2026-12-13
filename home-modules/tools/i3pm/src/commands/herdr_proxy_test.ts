@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { buildHerdrProxyEvent } from "./herdr-proxy.ts";
+import { buildHerdrProxyEvent, createHerdrProxyEventFilter } from "./herdr-proxy.ts";
 
 Deno.test("buildHerdrProxyEvent emits compact payload for Herdr events", () => {
   const event = buildHerdrProxyEvent({
@@ -140,4 +140,83 @@ Deno.test("buildHerdrProxyEvent drops sessions this daemon considers remote", ()
       { session_key: "legacy-row-no-host-field" },
     ],
   );
+});
+
+Deno.test("buildHerdrProxyEvent strips remote spaces, hosts, errors, and remote_herdr_generation", () => {
+  const event = buildHerdrProxyEvent({
+    event_type: "herdr.changed",
+    generation: 20,
+    changed_keys: ["herdr"],
+    timestamp: 123.5,
+    payload: {
+      herdr: {
+        local_herdr_generation: 7,
+        remote_herdr_generation: { thinkpad: 999, surface: 888 },
+        spaces: [
+          { space_key: "local", is_current_host: true },
+          { space_key: "remote", is_current_host: false },
+        ],
+        hosts: [
+          { host: "ryzen", is_current_host: true },
+          { host: "surface", is_current_host: false },
+        ],
+        errors: [
+          { error: "local-err" },
+          { error: "remote-err", remote: true },
+        ],
+      },
+    },
+  });
+
+  const herdr = (event?.payload as Record<string, unknown>).herdr as Record<string, unknown>;
+  assertEquals(herdr, {
+    local_herdr_generation: 7,
+    spaces: [{ space_key: "local", is_current_host: true }],
+    hosts: [{ host: "ryzen", is_current_host: true }],
+    errors: [{ error: "local-err" }],
+  });
+});
+
+Deno.test("createHerdrProxyEventFilter suppresses remote-only echo events", () => {
+  const filter = createHerdrProxyEventFilter();
+  const makeEvent = (globalGen: number, gitAge: number, localGen = 10, status = "working") => ({
+    event_type: "herdr.changed",
+    generation: globalGen,
+    snapshot_version: globalGen,
+    changed_keys: ["focus_state", "active_ai_sessions", "herdr"],
+    timestamp: 1000 + globalGen,
+    payload: {
+      focus_state: { generation: globalGen, current_herdr_pane_id: "" },
+      active_ai_sessions: [
+        {
+          session_key: "herdr:pane:w1:p1",
+          is_current_host: true,
+          agent_status: status,
+          git_tooltip: `Snapshot: fresh (${gitAge}s old)`,
+          git_snapshot: { age_seconds: gitAge, freshness: "fresh" },
+        },
+        {
+          session_key: "herdr:surface:pane:w2:p1",
+          is_current_host: false,
+          agent_status: `remote-churn-${globalGen}`,
+        },
+      ],
+      herdr: {
+        local_herdr_generation: localGen,
+        remote_herdr_generation: { surface: globalGen },
+      },
+    },
+  });
+
+  // First event emits.
+  const first = filter(makeEvent(100, 4));
+  assertEquals(first !== null, true);
+
+  // Echo caused only by remote host update + git age tick -> suppressed.
+  const second = filter(makeEvent(101, 5));
+  assertEquals(second, null);
+
+  // Real local Herdr change -> emitted.
+  const third = filter(makeEvent(102, 6, 11, "idle"));
+  assertEquals(third !== null, true);
 });

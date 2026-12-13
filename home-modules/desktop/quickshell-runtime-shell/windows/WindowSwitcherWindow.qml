@@ -658,6 +658,7 @@ PanelWindow {
                                             Layout.fillWidth: true
                                             rootObject: root
                                             colorsObject: colors
+                                            surfaceVisible: root.exposeVisible
                                             session: modelData
                                             selected: Number((modelData && modelData._gi) || 0) === root.exposeSelectedIndex
                                             currentOverrideSet: true

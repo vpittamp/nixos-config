@@ -174,9 +174,9 @@ let
     lf
 
     # GUI
-    xfce.thunar        # Lightweight GTK file manager (popular for i3)
-    xfce.thunar-volman # Thunar volume manager
-    xfce.thunar-archive-plugin # Archive support for Thunar
+    thunar        # Lightweight GTK file manager (popular for i3)
+    thunar-volman # Thunar volume manager
+    thunar-archive-plugin # Archive support for Thunar
     arandr             # GUI for xrandr (display configuration)
   ];
 

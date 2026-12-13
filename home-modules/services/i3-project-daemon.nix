@@ -291,7 +291,7 @@ in
           "PYTHONPATH=${daemonPackage}/lib/python${pkgs.python3.pythonVersion}/site-packages"
           "PYTHONWARNINGS=ignore::DeprecationWarning"
           # PATH includes user profile bin for app-launcher-wrapper
-          "PATH=${config.home.profileDirectory}/bin:/run/wrappers/bin:${pkgs.xorg.xprop}/bin:${pkgs.alacritty}/bin:${pkgs.coreutils}/bin:/run/current-system/sw/bin"
+          "PATH=${config.home.profileDirectory}/bin:/run/wrappers/bin:${pkgs.xprop}/bin:${pkgs.alacritty}/bin:${pkgs.coreutils}/bin:/run/current-system/sw/bin"
         ];
 
         # Logging

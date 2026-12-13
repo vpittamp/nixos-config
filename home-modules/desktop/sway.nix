@@ -1098,12 +1098,14 @@ in
   home.file.".local/bin/lid-clamshell" = {
     source = ./scripts/lid-clamshell.sh;
     executable = true;
+    force = true;
   };
   # Re-applies the display layout on monitor hot-plug/unplug (sway has no
   # on-output hook; the lid switch only fires on lid changes).
   home.file.".local/bin/monitor-layout-watch" = {
     source = ./scripts/monitor-layout-watch.sh;
     executable = true;
+    force = true;
   };
   # Reconciles profile-managed desktop displays (Ryzen) after sway reload or
   # output hot-plug drift. This is intentionally separate from lid-clamshell.
@@ -1358,7 +1360,10 @@ in
     # Monitor profile files for daemon-backed display layouts
     (lib.optionalAttrs hasManagedMonitorProfiles monitorProfileFiles)
     // (lib.optionalAttrs hasManagedMonitorProfiles {
-      "sway/monitor-profile.default".text = "${managedProfileDefault}\n";
+      "sway/monitor-profile.default" = {
+        text = "${managedProfileDefault}\n";
+        force = true;
+      };
     })
     // {
       "sway/active-outputs".text =

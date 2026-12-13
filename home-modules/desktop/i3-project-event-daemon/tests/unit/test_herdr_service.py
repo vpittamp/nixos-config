@@ -2485,3 +2485,67 @@ async def test_apply_remote_proxy_payload_cache_drops_sender_remote_rows():
     ]
     remote_snapshot = service.snapshot_cache["remote_snapshots"][0]
     assert {s["pane_id"] for s in remote_snapshot["sessions"]} == {"wB:p6", "wC:p1"}
+
+
+@pytest.mark.asyncio
+async def test_herdr_service_drops_unchanged_remote_proxy_echo_loop():
+    """Full-mesh peers bouncing global snapshot_version without local changes must not trigger notifications."""
+    notifications = []
+    service = HerdrService(
+        notify_state_change=lambda event_type: notifications.append(event_type) or asyncio.sleep(0),
+        invalidate_snapshot_cache=lambda: None,
+        notify_delay=0.0,
+    )
+    target = {
+        "host": "ryzen",
+        "ssh_target": "ryzen",
+        "connection_key": "vpittamp@ryzen:22",
+    }
+    service.snapshot_cache = {"sessions": [], "remote_snapshots": []}
+
+    def make_echo_event(global_gen: int, git_age: int, local_gen: int = 16566, status: str = "working"):
+        return {
+            "schema_version": "i3pm.herdr_proxy.event.v1",
+            "protocol_version": 1,
+            "event_type": "herdr.changed",
+            "generation": global_gen,
+            "snapshot_version": global_gen,
+            "changed_keys": ["focus_state", "active_ai_sessions", "herdr"],
+            "payload": {
+                "active_ai_sessions": [
+                    {
+                        "pane_id": "wM:p22",
+                        "is_current_host": True,
+                        "agent": "codex",
+                        "agent_status": status,
+                        "git_tooltip": f"Branch: main\nSnapshot: fresh ({git_age}s old)",
+                        "git_snapshot": {"age_seconds": git_age, "freshness": "fresh", "branch": "main"},
+                    }
+                ],
+                "herdr": {
+                    "local_herdr_generation": local_gen,
+                    "remote_herdr_generation": {"surface": global_gen},
+                    "status": {"success": True, "server": {"running": True}},
+                },
+            },
+        }
+
+    # First delivery applies and schedules a notification.
+    await service.handle_remote_proxy_event(target, make_echo_event(100, git_age=4))
+    await asyncio.sleep(0)
+    assert len(notifications) == 1
+    fence_after_first = service.herdr_event_generation
+
+    # Second delivery: global generation & git snapshot age ticked, but peer's
+    # local_herdr_generation and session state are unchanged -> dropped as no-op.
+    await service.handle_remote_proxy_event(target, make_echo_event(101, git_age=5))
+    await asyncio.sleep(0)
+    assert len(notifications) == 1
+    assert service.herdr_event_generation == fence_after_first
+    assert service.remote_proxy_event_generation_for("ryzen") == 101
+
+    # Third delivery: genuine local state change -> applied and notified.
+    await service.handle_remote_proxy_event(target, make_echo_event(102, git_age=6, local_gen=16567, status="idle"))
+    await asyncio.sleep(0)
+    assert len(notifications) == 2
+    assert service.herdr_event_generation == fence_after_first + 1

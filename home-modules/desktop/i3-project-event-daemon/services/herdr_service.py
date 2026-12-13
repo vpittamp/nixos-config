@@ -123,6 +123,7 @@ class HerdrService:
         self.local_herdr_generation: int = 0
         self.remote_herdr_generation: Dict[str, int] = {}
         self.remote_proxy_event_generation: Dict[str, int] = {}
+        self._remote_proxy_material_signatures: Dict[str, str] = {}
         self.snapshot_cache: Dict[str, Any] = {}
         self.snapshot_cache_time: float = 0.0
         self.snapshot_cache_built_at: float = 0.0
@@ -770,6 +771,67 @@ class HerdrService:
                 return generation
         return 0
 
+    _VOLATILE_PROXY_KEYS = frozenset({
+        "age_seconds",
+        "freshness",
+        "git_freshness",
+        "git_tooltip",
+        "snapshot_at",
+        "status_tooltip",
+    })
+
+    @classmethod
+    def _strip_volatile_proxy_fields(cls, value: Any) -> Any:
+        """Drop wall-clock age/tooltip fields that tick every second without state changes."""
+        if isinstance(value, dict):
+            return {
+                k: cls._strip_volatile_proxy_fields(v)
+                for k, v in value.items()
+                if k not in cls._VOLATILE_PROXY_KEYS
+            }
+        if isinstance(value, list):
+            return [cls._strip_volatile_proxy_fields(item) for item in value]
+        return value
+
+    @classmethod
+    def _remote_proxy_material_signature(
+        cls,
+        *,
+        payload: Dict[str, Any],
+        normalized_sessions: List[Dict[str, Any]],
+        has_session_payload: bool,
+        herdr_payload: Optional[Dict[str, Any]],
+    ) -> str:
+        """Compute a stable fingerprint of the remote host's own local Herdr view.
+
+        Excludes the sender's global dashboard generation/snapshot_version and
+        remote peer fields so an echo triggered by full-mesh aggregation produces
+        the same signature and is dropped instead of triggering another round-trip.
+        """
+        herdr = herdr_payload if isinstance(herdr_payload, dict) else {}
+        local_gen_raw = herdr.get("local_herdr_generation")
+        if local_gen_raw is None:
+            local_gen_raw = payload.get("local_herdr_generation")
+        try:
+            local_gen = int(local_gen_raw or 0)
+        except (TypeError, ValueError):
+            local_gen = 0
+        status_obj = herdr.get("status") if isinstance(herdr.get("status"), dict) else {}
+        server_obj = status_obj.get("server") if isinstance(status_obj.get("server"), dict) else {}
+        local_errors = [
+            err for err in (herdr.get("errors") or [])
+            if isinstance(err, dict) and not bool(err.get("remote", False))
+        ]
+        material = {
+            "local_gen": local_gen,
+            "has_sessions": has_session_payload,
+            "sessions": cls._strip_volatile_proxy_fields(normalized_sessions) if has_session_payload else None,
+            "server_running": server_obj.get("running") if server_obj else None,
+            "status_success": status_obj.get("success") if status_obj else None,
+            "errors": local_errors,
+        }
+        return json.dumps(material, sort_keys=True, separators=(",", ":"), default=str)
+
     def apply_remote_proxy_payload_cache(
         self,
         *,
@@ -781,33 +843,25 @@ class HerdrService:
         """Apply a remote Herdr proxy event payload to the cached merged snapshot."""
         host_key = self.normalize_host_key(target.get("host") or target.get("ssh_target"))
         if not host_key:
-            return {"applied": False, "cache_updated": False, "stale": False}
+            return {"applied": False, "cache_updated": False, "stale": False, "unchanged": False}
 
         try:
             event_generation = int(event.get("snapshot_version") or event.get("generation") or 0)
         except (TypeError, ValueError):
             event_generation = 0
         if event_generation > 0 and event_generation <= self.remote_proxy_event_generation_for(host_key):
-            return {"applied": False, "cache_updated": False, "stale": True}
+            return {"applied": False, "cache_updated": False, "stale": True, "unchanged": False}
 
         payload = event.get("payload")
         if not isinstance(payload, dict):
-            return {"applied": False, "cache_updated": False, "stale": False}
+            return {"applied": False, "cache_updated": False, "stale": False, "unchanged": False}
 
         raw_sessions = payload.get("active_ai_sessions")
         has_session_payload = isinstance(raw_sessions, list)
         herdr_payload = payload.get("herdr")
         has_herdr_payload = isinstance(herdr_payload, dict)
         if not has_session_payload and not has_herdr_payload:
-            return {"applied": False, "cache_updated": False, "stale": False}
-
-        if event_generation > 0:
-            self.set_remote_proxy_event_generation(host_key, event_generation)
-        remote_generation = self.remote_proxy_payload_generation(event, payload)
-        if remote_generation > 0:
-            self.set_remote_generation(host_key, remote_generation)
-        else:
-            remote_generation = self.bump_remote_generation(host_key)
+            return {"applied": False, "cache_updated": False, "stale": False, "unchanged": False}
 
         normalized_sessions = [
             self.normalize_remote_proxy_session_row(
@@ -825,6 +879,42 @@ class HerdrService:
             # (legacy senders) are kept.
             and item.get("is_current_host") is not False
         ]
+
+        # Break full-mesh feedback loops: when a remote daemon re-emits a
+        # dashboard event triggered by another host (so its global
+        # snapshot_version incremented, but its local_herdr_generation and
+        # local session view did not change), record the event sequence and
+        # treat it as a no-op instead of rebroadcasting right back to peers.
+        material_signature = self._remote_proxy_material_signature(
+            payload=payload,
+            normalized_sessions=normalized_sessions,
+            has_session_payload=has_session_payload,
+            herdr_payload=herdr_payload if has_herdr_payload else None,
+        )
+        previous_signature = self._remote_proxy_material_signatures.get(host_key)
+        if previous_signature is not None and previous_signature == material_signature:
+            if event_generation > 0:
+                self.set_remote_proxy_event_generation(host_key, event_generation)
+            return {
+                "applied": True,
+                "cache_updated": False,
+                "stale": False,
+                "unchanged": True,
+                "remote_generation": self.remote_generation_for(host_key),
+                "event_generation": self.remote_proxy_event_generation_for(host_key),
+                "session_count": len(normalized_sessions),
+                "host_key": host_key,
+                "remote_sessions": None,
+            }
+        self._remote_proxy_material_signatures[host_key] = material_signature
+
+        if event_generation > 0:
+            self.set_remote_proxy_event_generation(host_key, event_generation)
+        remote_generation = self.remote_proxy_payload_generation(event, payload)
+        if remote_generation > 0:
+            self.set_remote_generation(host_key, remote_generation)
+        else:
+            remote_generation = self.bump_remote_generation(host_key)
 
         cache_updated = False
         if self.snapshot_cache:
@@ -3523,9 +3613,9 @@ class HerdrService:
             # snapshot rather than a diff. Drop the seed marker so the notifier
             # re-seeds from it instead of announcing every agent that changed
             # state while the link was down.
-            self.agent_notifier.forget_host(
-                self.normalize_host_key(target.get("host") or target.get("ssh_target"))
-            )
+            host_key = self.normalize_host_key(target.get("host") or target.get("ssh_target"))
+            self.agent_notifier.forget_host(host_key)
+            self._remote_proxy_material_signatures.pop(host_key, None)
             if process.returncode is None:
                 process.terminate()
                 try:
@@ -3554,7 +3644,7 @@ class HerdrService:
             now=time.time(),
             normalize_connection_key=self._normalize_connection_key,
         )
-        if bool(result.get("stale", False)):
+        if bool(result.get("stale", False)) or bool(result.get("unchanged", False)):
             return
         remote_sessions = result.get("remote_sessions")
         if remote_sessions is not None:

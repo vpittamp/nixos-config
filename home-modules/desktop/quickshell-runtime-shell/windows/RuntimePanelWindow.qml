@@ -345,6 +345,31 @@ PanelWindow {
         return 60;
     }
 
+    // Dedicated static shadow backdrop behind panelContentRoot.
+    // Putting MultiEffect on panelContentRoot itself forces Qt Quick to
+    // re-rasterize and Gaussian-blur the entire panel FBO on every spinner tick
+    // or session row update inside panelColumn. Isolating the shader effect on
+    // a child-free sibling lets the GPU cache the shadow across content updates.
+    Rectangle {
+        id: panelShadowBackdrop
+        visible: !panelWindow.docked && panelContentRoot.shadowCapable
+        anchors.fill: panelContentRoot
+        radius: panelContentRoot.radius
+        color: Theme.bg
+        opacity: panelContentRoot.opacity
+        transform: Translate {
+            x: panelContentSlide.x
+        }
+        layer.enabled: visible
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowBlur: 1.0
+            shadowColor: Theme.shadow
+            shadowVerticalOffset: 6
+            shadowHorizontalOffset: 0
+        }
+    }
+
     Rectangle {
         id: panelContentRoot
         // MultiEffect is shader-based; the software Quick backend (NVIDIA
@@ -369,14 +394,6 @@ PanelWindow {
         }
         border.color: colors.border
         border.width: 1
-        layer.enabled: !panelWindow.docked && shadowCapable
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowBlur: 1.0
-            shadowColor: Theme.shadow
-            shadowVerticalOffset: 6
-            shadowHorizontalOffset: 0
-        }
         // Entry motion target: a Translate transform slides the content without
         // fighting the anchors, and input stays live throughout (no gating).
         transform: Translate {
