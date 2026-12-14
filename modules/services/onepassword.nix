@@ -492,11 +492,17 @@ in
         "op-setup" = "sudo /etc/nixos/scripts/1password-setup-token.sh";
       };
 
-      # Auto-load token in shell
-      environment.interactiveShellInit = ''
+      # Auto-load token in interactive shells on headless hosts only.
+      # On desktop GUI hosts (cfg.gui.enable), globally exporting
+      # OP_SERVICE_ACCOUNT_TOKEN would restrict interactive `op` commands to
+      # the service account's vaults (CLI / hub-eso) and block Desktop App
+      # biometric access to Personal / Private / Employee vaults. Automated
+      # callers load /var/lib/onepassword/service-account-token scoped strictly
+      # to their `op` subprocesses, and `op-auth` remains available on demand.
+      environment.interactiveShellInit = mkIf (!cfg.gui.enable) ''
         # Auto-load 1Password service account token if available
-        if [ -f /var/lib/onepassword/service-account-token ]; then
-          export OP_SERVICE_ACCOUNT_TOKEN="$(cat /var/lib/onepassword/service-account-token)"
+        if [ -r /var/lib/onepassword/service-account-token ]; then
+          export OP_SERVICE_ACCOUNT_TOKEN="$(${pkgs.coreutils}/bin/tr -d '\r\n' < /var/lib/onepassword/service-account-token)"
           if [ -z "''${SSH_AUTH_SOCK:-}" ]; then
             export SSH_AUTH_SOCK="$HOME/.1password/agent.sock"
           fi

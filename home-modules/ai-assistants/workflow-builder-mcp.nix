@@ -14,7 +14,23 @@ let
       op_bin="${pkgs._1password-cli}/bin/op"
     fi
     if [ -z "$api_key" ] && [ -n "$api_key_ref" ]; then
-      api_key="$("$op_bin" read "$api_key_ref" 2>/dev/null || true)"
+      sa_token="''${OP_SERVICE_ACCOUNT_TOKEN:-}"
+      sa_token_file="''${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/var/lib/onepassword/service-account-token}"
+      if [ -z "$sa_token" ] && [ -r "$sa_token_file" ]; then
+        sa_token="$(${pkgs.coreutils}/bin/tr -d '\r\n' < "$sa_token_file")"
+      fi
+      if [ -n "$sa_token" ]; then
+        if ! api_key="$(${pkgs.coreutils}/bin/env -u OP_BIOMETRIC_UNLOCK_ENABLED OP_SERVICE_ACCOUNT_TOKEN="$sa_token" "$op_bin" read --no-newline "$api_key_ref" 2>/dev/null)"; then
+          api_key=""
+          case "$api_key_ref" in
+            op://CLI/*|op://hub-eso/*) ;;
+            *) api_key="$("$op_bin" read --no-newline "$api_key_ref" 2>/dev/null || true)" ;;
+          esac
+        fi
+      else
+        api_key="$("$op_bin" read --no-newline "$api_key_ref" 2>/dev/null || true)"
+      fi
+      unset sa_token sa_token_file
     fi
     if [ -z "$api_key" ]; then
       echo "WFB_API_KEY is required for workflow-builder MCP access." >&2

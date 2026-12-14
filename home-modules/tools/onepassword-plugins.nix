@@ -19,6 +19,26 @@
       eval $(op signin)
     }
 
+    # Run `op run` using the 1Password Service Account token when available,
+    # keeping OP_SERVICE_ACCOUNT_TOKEN scoped strictly to `op` (never leaked
+    # into the wrapped CLI child process). Used for CLI-vault wrappers so they
+    # do not trigger 1Password Desktop approval popups.
+    _op_run_service() {
+      local env_file="$1"
+      shift
+      local sa_token="''${OP_SERVICE_ACCOUNT_TOKEN:-}"
+      local sa_token_file="''${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/var/lib/onepassword/service-account-token}"
+      if [ -z "$sa_token" ] && [ -r "$sa_token_file" ]; then
+        sa_token="$(${pkgs.coreutils}/bin/tr -d '\r\n' < "$sa_token_file")"
+      fi
+      if [ -n "$sa_token" ]; then
+        ${pkgs.coreutils}/bin/env -u OP_BIOMETRIC_UNLOCK_ENABLED OP_SERVICE_ACCOUNT_TOKEN="$sa_token" \
+          op run --env-file="$env_file" -- ${pkgs.coreutils}/bin/env -u OP_SERVICE_ACCOUNT_TOKEN "$@"
+      else
+        op run --env-file="$env_file" -- "$@"
+      fi
+    }
+
     # =============================================================
     # CLI Tool Wrappers using op run
     # =============================================================
@@ -37,14 +57,14 @@
 
     gh-op() {
       GH_TOKEN='op://Employee/Github Personal Access Token/token' \
-        op run -- ${pkgs.gh}/bin/gh "$@"
+        ${pkgs.coreutils}/bin/env -u OP_SERVICE_ACCOUNT_TOKEN op run -- ${pkgs.gh}/bin/gh "$@"
     }
 
     # Hetzner Cloud CLI
     hcloud() {
       local env_file=$(mktemp)
       echo 'HCLOUD_TOKEN="op://CLI/Hetzner Cloud API/token"' > "$env_file"
-      op run --env-file="$env_file" -- ${pkgs.hcloud}/bin/hcloud "$@"
+      _op_run_service "$env_file" ${pkgs.hcloud}/bin/hcloud "$@"
       local exit_code=$?
       rm -f "$env_file"
       return $exit_code
@@ -54,7 +74,7 @@
     openai() {
       local env_file=$(mktemp)
       echo 'OPENAI_API_KEY="op://CLI/OPENAI_API_KEY/api key"' > "$env_file"
-      op run --env-file="$env_file" -- ${pkgs.python3Packages.openai}/bin/openai "$@"
+      _op_run_service "$env_file" ${pkgs.python3Packages.openai}/bin/openai "$@"
       local exit_code=$?
       rm -f "$env_file"
       return $exit_code
@@ -65,7 +85,7 @@
       local env_file=$(mktemp)
       echo 'ARGOCD_AUTH_TOKEN="op://CLI/shdhimokibw653iy5gkyzay4qy/auth token"' > "$env_file"
       echo 'ARGOCD_SERVER="op://CLI/shdhimokibw653iy5gkyzay4qy/address"' >> "$env_file"
-      op run --env-file="$env_file" -- ${pkgs.argocd}/bin/argocd "$@"
+      _op_run_service "$env_file" ${pkgs.argocd}/bin/argocd "$@"
       local exit_code=$?
       rm -f "$env_file"
       return $exit_code
@@ -75,11 +95,12 @@
     cachix() {
       # Only inject token for commands that require auth
       local auth_commands="push|authtoken|generate-keypair|pin|remove"
+      local sa_token_file="''${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/var/lib/onepassword/service-account-token}"
 
-      if [[ "$1" =~ ^($auth_commands)$ ]] && op account list &> /dev/null 2>&1; then
+      if [[ "''${1:-}" =~ ^($auth_commands)$ ]] && { [ -n "''${OP_SERVICE_ACCOUNT_TOKEN:-}" ] || [ -r "$sa_token_file" ] || op account list &> /dev/null 2>&1; }; then
         local env_file=$(mktemp)
         echo 'CACHIX_AUTH_TOKEN="op://CLI/Cachix Auth Token/token"' > "$env_file"
-        op run --env-file="$env_file" -- ${pkgs.cachix}/bin/cachix "$@"
+        _op_run_service "$env_file" ${pkgs.cachix}/bin/cachix "$@"
         local exit_code=$?
         rm -f "$env_file"
         return $exit_code
@@ -92,7 +113,7 @@
     mysql() {
       local env_file=$(mktemp)
       echo 'MYSQL_PWD="op://Employee/rqa74rt2b4meswwvutf2dqwy5q/password"' > "$env_file"
-      op run --env-file="$env_file" -- ${pkgs.mariadb.client}/bin/mysql "$@"
+      ${pkgs.coreutils}/bin/env -u OP_SERVICE_ACCOUNT_TOKEN op run --env-file="$env_file" -- ${pkgs.mariadb.client}/bin/mysql "$@"
       local exit_code=$?
       rm -f "$env_file"
       return $exit_code

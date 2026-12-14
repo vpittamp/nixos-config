@@ -112,17 +112,70 @@ def kimi_limits(data):
     return [entry for entry in limits if entry is not None]
 
 
+def _service_account_token():
+    token = os.environ.get("OP_SERVICE_ACCOUNT_TOKEN", "").strip()
+    if token:
+        return token
+    token_path = Path(
+        os.environ.get(
+            "OP_SERVICE_ACCOUNT_TOKEN_FILE",
+            "/var/lib/onepassword/service-account-token",
+        )
+    )
+    try:
+        return token_path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def _op_read(ref):
+    op_bin = "/run/wrappers/bin/op"
+    if not os.access(op_bin, os.X_OK):
+        op_bin = shutil.which("op") or "op"
+
+    sa_token = _service_account_token()
+    if sa_token:
+        env = os.environ.copy()
+        env.pop("OP_BIOMETRIC_UNLOCK_ENABLED", None)
+        env["OP_SERVICE_ACCOUNT_TOKEN"] = sa_token
+        try:
+            done = subprocess.run(
+                [op_bin, "read", "--no-newline", ref],
+                capture_output=True,
+                text=True,
+                timeout=12,
+                stdin=subprocess.DEVNULL,
+                env=env,
+            )
+            value = done.stdout.strip()
+            if done.returncode == 0 and value:
+                return value
+            # Only fall back to Desktop App if the requested vault is outside
+            # the Service Account's scope; avoid popup storms when offline.
+            if "isn't a vault" not in (done.stderr or ""):
+                return ""
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    try:
+        return subprocess.check_output(
+            [op_bin, "read", "--no-newline", ref],
+            text=True,
+            timeout=12,
+            stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def zai_usage():
     token = os.environ.get("ZAI_API_KEY", "")
     if not token:
         ref = os.environ.get("ZAI_API_KEY_REF")
-        try:
-            token = subprocess.check_output(["op", "read", ref], text=True, timeout=12,
-                                            stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL).strip() if ref else ""
-        except (OSError, subprocess.SubprocessError):
-            token = ""
+        token = _op_read(ref) if ref else ""
         if not token:
-            raise UsageUnavailable("Unlock 1Password to read the Z.ai Coding Plan key.")
+            raise UsageUnavailable("Unlock 1Password or provision /var/lib/onepassword/service-account-token to read the Z.ai Coding Plan key.")
     url = "https://api.z.ai/api/monitor/usage/quota/limit"
     request = Request(url, headers={"Accept": "application/json"})
     request.add_unredirected_header("Authorization", token)

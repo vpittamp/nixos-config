@@ -451,7 +451,10 @@ in
     enable = true;
     user = "vpittamp";
     gui.enable = true;
-    automation.enable = false;
+    automation = {
+      enable = true;
+      tokenReference = "op://Employee/kzfqt6yulhj6glup3w22eupegu/credential";
+    };
     passwordManagement.enable = false;
     ssh.enable = true;
   };

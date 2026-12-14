@@ -52,12 +52,22 @@ let
   # still wins.
   mkGlmWrapper = { name, model }: pkgs.writeShellScriptBin name ''
     export CLAUDE_DIR="$HOME/.claude-glm"
-    if command -v op >/dev/null 2>&1 && op account list >/dev/null 2>&1; then
+    sa_token="''${OP_SERVICE_ACCOUNT_TOKEN:-}"
+    sa_token_file="''${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/var/lib/onepassword/service-account-token}"
+    if [ -z "$sa_token" ] && [ -r "$sa_token_file" ]; then
+      sa_token="$(${pkgs.coreutils}/bin/tr -d '\r\n' < "$sa_token_file")"
+    fi
+    if command -v op >/dev/null 2>&1 && { [ -n "$sa_token" ] || op account list >/dev/null 2>&1; }; then
       GLM_MODEL="''${CLAUDE_GLM_MODEL:-${model}}"
 
       # Run using op run to dynamically inject the API key.
       # We disable secret masking to ensure the command retains its TTY connection.
       # Use the final packaged/wrapped binary from the base configuration to preserve MCP configs.
+      if [ -n "$sa_token" ]; then
+        exec ${pkgs.coreutils}/bin/env -u OP_BIOMETRIC_UNLOCK_ENABLED OP_SERVICE_ACCOUNT_TOKEN="$sa_token" \
+          op run --no-masking --env-file="${glmEnvFile}" -- \
+          ${pkgs.coreutils}/bin/env -u OP_SERVICE_ACCOUNT_TOKEN "${config.programs.claude-code.finalPackage}/bin/claude" ${lib.optionalString (glmMcpServers != { }) ''--mcp-config "${glmMcpConfig}"''} --model "$GLM_MODEL" "$@"
+      fi
       exec op run --no-masking --env-file="${glmEnvFile}" -- "${config.programs.claude-code.finalPackage}/bin/claude" ${lib.optionalString (glmMcpServers != { }) ''--mcp-config "${glmMcpConfig}"''} --model "$GLM_MODEL" "$@"
     else
       # No key available: fall through to stock Claude Code rather than failing.

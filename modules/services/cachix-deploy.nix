@@ -164,8 +164,18 @@ in
           exit 1
         fi
 
-        # Try to fetch token (may fail if not authenticated)
-        TOKEN=$(op read "${cfg.onePassword.tokenReference}" 2>/dev/null || true)
+        # Try to fetch token using the 1Password Service Account token when
+        # provisioned (so headless/pre-login boot works without Desktop App),
+        # falling back to ambient `op` auth otherwise.
+        SA_TOKEN_FILE="/var/lib/onepassword/service-account-token"
+        if [ -r "$SA_TOKEN_FILE" ]; then
+          SA_TOKEN="$(${pkgs.coreutils}/bin/tr -d '\r\n' < "$SA_TOKEN_FILE")"
+          TOKEN=$(${pkgs.coreutils}/bin/env -u OP_BIOMETRIC_UNLOCK_ENABLED OP_SERVICE_ACCOUNT_TOKEN="$SA_TOKEN" \
+            op read --no-newline "${cfg.onePassword.tokenReference}" 2>/dev/null || true)
+          unset SA_TOKEN
+        else
+          TOKEN=$(op read --no-newline "${cfg.onePassword.tokenReference}" 2>/dev/null || true)
+        fi
 
         if [ -n "$TOKEN" ]; then
           echo "CACHIX_AGENT_TOKEN=$TOKEN" > "${cfg.tokenFile}"

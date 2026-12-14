@@ -34,18 +34,56 @@ def state_dir() -> Path:
     return path
 
 
+def _service_account_token() -> str:
+    token = os.environ.get("OP_SERVICE_ACCOUNT_TOKEN", "").strip()
+    if token:
+        return token
+    token_path = Path(
+        os.environ.get(
+            "OP_SERVICE_ACCOUNT_TOKEN_FILE",
+            "/var/lib/onepassword/service-account-token",
+        )
+    )
+    try:
+        return token_path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def _op_read(op: str, ref: str) -> subprocess.CompletedProcess[str]:
+    sa_token = _service_account_token()
+    if sa_token:
+        env = os.environ.copy()
+        env.pop("OP_BIOMETRIC_UNLOCK_ENABLED", None)
+        env["OP_SERVICE_ACCOUNT_TOKEN"] = sa_token
+        done = subprocess.run(
+            [op, "read", "--no-newline", ref],
+            capture_output=True,
+            text=True,
+            timeout=25,
+            stdin=subprocess.DEVNULL,
+            env=env,
+        )
+        if done.returncode == 0 or "isn't a vault" not in (done.stderr or ""):
+            return done
+    return subprocess.run(
+        [op, "read", "--no-newline", ref],
+        capture_output=True,
+        text=True,
+        timeout=25,
+        stdin=subprocess.DEVNULL,
+    )
+
+
 def cached_secret(cache_name: str, direct_var: str, ref_var: str, label: str) -> str:
     """A secret from the environment, a runtime cache, or 1Password — in that order.
 
-    The cache is what stops 1Password prompting on every single action. `op
-    read` costs the best part of a second AND, with desktop-app integration,
-    puts an approval dialog in front of the user; doing that per keystroke, per
-    light, and once an hour for a catalog refresh is unusable. The resolved
-    value lands in the runtime directory: tmpfs, mode 0600, gone at logout, and
-    never in the Nix store or $HOME.
-
-    Shared by every secret this package reads, because the first version grew a
-    second uncached copy of this logic and the prompts came straight back.
+    Prefers the 1Password-native Service Account token at
+    /var/lib/onepassword/service-account-token (scoped strictly to the `op`
+    subprocess) so background services and timers resolve CLI/hub-eso secrets
+    without triggering Desktop App approval dialogs. The resolved value is also
+    cached in the runtime directory (tmpfs, mode 0600, gone at logout) to avoid
+    paying an `op` round-trip per action.
     """
     direct = os.environ.get(direct_var, "").strip()
     if direct:
@@ -69,12 +107,7 @@ def cached_secret(cache_name: str, direct_var: str, ref_var: str, label: str) ->
     if not os.access(op, os.X_OK):
         op = os.environ.get("JEV_OP_BIN", "op")
     try:
-        done = subprocess.run(
-            [op, "read", "--no-newline", ref],
-            capture_output=True,
-            text=True,
-            timeout=25,
-        )
+        done = _op_read(op, ref)
     except FileNotFoundError:
         raise JevError(f"1Password CLI not found; cannot read {ref}") from None
     except subprocess.TimeoutExpired:
