@@ -160,8 +160,8 @@ Shared across `attach_preview_workspace`, `pnpm preview:attach`, RefSeed, and
 - **Zero-credential `authMode: "preview_broker"` (`#5781`, `#5792`, `#5795`):**
   - Inside previews (`PREVIEW_RUNTIME_EGRESS_URL` set in preview scope), headless
     durable executors (`claude-executor-py`, `codex-executor-py`,
-    `google-executor-py` — never `interactiveTerminal` CLIs) automatically default
-    omitted or `"user_subscription"` `authMode` to `"preview_broker"`.
+    `google-executor-py`) automatically default omitted or `"user_subscription"`
+    `authMode` to `"preview_broker"`.
   - Synthesizes inert key `preview-broker-inert` + egress base URL, strips OAuth
     and real provider API keys, and fails closed (`403`) outside preview scope.
   - `google-executor-py` runs a pure-Python native Gemini `/v1beta/models/*`
@@ -170,12 +170,14 @@ Shared across `attach_preview_workspace`, `pnpm preview:attach`, RefSeed, and
   - `dapr-mastra`, `dapr-agent-py`, `cua-agent-py`, and `browser-use-agent` also
     route zero-credential over multi-protocol `preview-runtime-egress:7000`
     (`#5793`, `#5794`, `#5795`).
-- **Preview workspace cutover (`#5794`):**
-  - When `PREVIEW_HOST_RUNTIMES_DISABLED=true`, `src/lib/domain/preview-workspace-runtime.ts`
-    cuts workspace-needing `dapr-mastra` -> `dapr-mastra-local` (`executionClass:
-    "dapr-agent-py-local"`) and `dapr-agent-py` -> `dapr-agent-py-local` onto
-    `sandbox-executor` pods, while brain-only sessions (`builtinTools: []`, no
-    repo/sandbox/skill/attachment/checkpoint workspace) stay zero-pod.
+- **Brain-only sessions in previews (post-Substrate cutover `#6218`):**
+  - `dapr-mastra-local`, `dapr-agent-py-local`, and the `sandbox-executor`
+    backend are **RETIRED** (`PREVIEW_EXECUTOR_RUNTIME_MAP` is empty).
+  - When `PREVIEW_HOST_RUNTIMES_DISABLED=true`, brain-only `dapr-mastra` and
+    `dapr-agent-py` sessions (`builtinTools: []`, no repo/sandbox/skill/attachment/
+    checkpoint workspace) stay zero-pod/zero-actor on their harnesses. On physical
+    dev, workspace-bearing sessions use Agent Substrate gVisor actor hands
+    (`agent-substrate`), distinct from preview vCluster MinIO overlays.
 - **Observability (`#5798`):** structured OTEL spans and low-cardinality metrics
   cover preview write-lease, sync, verify, deliver, overlay rehydration, and
   multi-protocol broker egress lifecycles with credential redaction.

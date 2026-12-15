@@ -22,11 +22,12 @@ existing Python histories and explicitly selectable Python agents. A source-only
 Dapr upgrade candidate is not an adopted runtime.
 
 Credit a static/live result only for its recorded subject and protocol/hands
-scope. In particular, historical sandbox-executor loss controls do not establish
-every canonical OpenShell or newer history/ContinueAsNew case. Ordinary workflow
-completion, a synthetic generator restart, and actual Dapr history replay are
-different evidence. Do not repeat an unaffected complete matrix for a new goal;
-recheck the affected contract boundary when its subject changes.
+scope. In particular, historical pod-local loss controls do not establish
+every Agent Substrate (`agent-substrate`) or newer history/ContinueAsNew case.
+Ordinary workflow completion, a synthetic generator restart, and actual Dapr
+history replay are different evidence. Do not repeat an unaffected complete
+matrix for a new goal; recheck the affected contract boundary when its subject
+changes.
 
 ## Start From Source
 
@@ -72,25 +73,29 @@ its rationale; do not loosen enforcement merely to match an old document.
 One pytest adapter per host service exercises that service's real code with
 only the Dapr sidecar stubbed:
 
-| Host service                   | Runtimes served                                                                                   |
-| ------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `services/dapr-agent-py`       | `dapr-agent-py`, `dapr-agent-py-local`, `cua-agent-py`, `cua-browser-agent-py`                    |
-| `services/cli-agent-py`        | `claude-code-cli`, `codex-cli`, `agy-cli` (`kimi-code-cli` and `claude-code-cli-glm` are retired) |
-| `services/claude-executor-py`  | `claude-executor-py`                                                                              |
-| `services/codex-executor-py`   | `codex-executor-py`                                                                               |
-| `services/google-executor-py`  | `google-executor-py`                                                                              |
-| `services/browser-use-agent`   | `browser-use-agent`                                                                               |
-| `services/dapr-mastra`         | `dapr-mastra`, `dapr-mastra-local`; Node runtime exercised by `tests/conformance/run.py`          |
+| Host service                   | Runtimes served                                                         |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| `services/dapr-agent-py`       | `dapr-agent-py`, `cua-agent-py`, `cua-browser-agent-py`                 |
+| `services/claude-executor-py`  | `claude-executor-py`                                                    |
+| `services/codex-executor-py`   | `codex-executor-py`                                                     |
+| `services/google-executor-py`  | `google-executor-py`                                                    |
+| `services/browser-use-agent`   | `browser-use-agent`                                                     |
+| `services/dapr-mastra`         | `dapr-mastra`; Node runtime exercised by `tests/conformance/run.py`     |
+
+Retired (tombstoned in `runtime-registry.json`, removed from conformance):
+`services/cli-agent-py` (`claude-code-cli`, `codex-cli`, `agy-cli`, `#6223`/`#6235`),
+`dapr-agent-py-local` and `dapr-mastra-local` (`#6208`/`#6218`), `openshell-shared`
+(`#6238`), `kimi-code-cli`, and `claude-code-cli-glm` (`#3804`).
 
 The Python hosts use `tests/conformance/test_runtime_contract.py`; Mastra uses
 `pnpm conformance` in `services/dapr-mastra` via its Python/Node bridge. All write
 the file named by `RUNTIME_CONFORMANCE_RESULTS`; the current static runner
-collects all seven services. Read that runner before assuming every host is Python.
+collects all six active services. Read that runner before assuming every host is Python.
 
 ```bash
 cd "$WFB_ROOT"
 # NixOS host only: the dapr/grpc wheels need libstdc++ on the loader path.
-# Without it cli-agent-py falls back to its dapr stub, records
+# Without it a Python host falls back to its dapr stub, records
 # dispatch.workflow_registered as SKIPPED, and the gate reports drift.
 export LD_LIBRARY_PATH=/nix/store/0iv8glcslgfcgn371lbjr5jjw5a6cqir-gcc-15.3.0-lib/lib
 pnpm conformance:static   # == bash scripts/runtime-conformance/run-static.sh
@@ -150,11 +155,11 @@ for vocabulary and childInput acceptance).
 1. Launch one run per runtime with Workflow MCP `run_workflow_script` on the
    saved workflow `runtime-conformance-live` (args `{agent, label,
    holdSeconds}`). Resolve current saved proof agents by their immutable
-   runtime id; `dapr-mastra*` and `dapr-agent-py*` variants resolve to
-   `harness`, `*-executor-py` runtimes resolve to `per-session-pod` (or Tier A
-   `*-executor-harness` when shell-free under `runtimeIsolation: "auto"`), and
-   `gvisor-cli-proof-{claude,codex,agy}` resolve to `per-session-pod`.
-   `holdSeconds` keeps the pod open while the runner probes it.
+   runtime id: `dapr-mastra` and `dapr-agent-py` resolve to `harness` +
+   `agent-substrate`, `*-executor-py` runtimes resolve to `per-session-pod` (or
+   Tier A `*-executor-harness` when shell-free under `runtimeIsolation: "auto"`
+   or `shared-harness-substrate`), and `cua-*` / `browser-use-agent` resolve to
+   `per-session-pod`. `holdSeconds` keeps the host open while the runner probes it.
 2. Run ONE PROCESS PER EXERCISED RUNTIME, IN PARALLEL, each into its own
    scratch results file. Per-session hosts are reaped at terminal, so a serial
    runner arrives after the pod is gone.
@@ -265,14 +270,12 @@ every other agent runs on — pin it on one agent
 
 | Runtime | Override |
 | --- | --- |
-| `dapr-mastra-local` | yes — `dapr-agent-py-sandbox` executor pod; the shared `dapr-mastra-harness` image is untouched |
-| `dapr-agent-py-local` | yes — `dapr-agent-py-sandbox` executor pod; the shared `dapr-agent-harness` image is untouched |
-| `claude-executor-py` | yes — `claude-executor-py-sandbox` per-session pod; the Tier A shared `claude-executor-harness` Deployment is untouched |
+| `dapr-mastra` | yes — per-session Agent Substrate actor image (`dapr-agent-py-sandbox`); the shared `dapr-mastra-harness` Deployment is untouched |
+| `dapr-agent-py` | yes — per-session Agent Substrate actor image (`dapr-agent-py-sandbox`); the shared `dapr-agent-harness` Deployment is untouched |
+| `claude-executor-py` | yes — `claude-executor-py-sandbox` per-session pod; the Tier A shared `claude-executor-harness` (`2/2` HA) Deployment is untouched |
 | `codex-executor-py` | yes — `codex-executor-py-sandbox` per-session pod; the Tier A shared `codex-executor-harness` Deployment is untouched |
 | `google-executor-py` | yes — `google-executor-py-sandbox` per-session pod; the Tier A shared `google-executor-harness` Deployment is untouched |
-| `claude-code-cli`, `codex-cli`, `agy-cli` | yes — `cli-agent-py-sandbox` |
 | `cua-agent-py`, `cua-browser-agent-py` | yes — `cua-agent-py-sandbox` (unexercised on dev) |
-| `dapr-mastra`, `dapr-agent-py` | NO — `imageRepository: null`: the loop is on the shared harness and the tools in the OpenShell shared workspace |
 | `browser-use-agent` | NO — warm-pool lane, not a per-session Kueue host |
 
 A runtime with no per-session image refuses LOUDLY rather than silently running
@@ -282,26 +285,18 @@ the default — `maybeProvisionAgentWorkflowHost` throws 400:
 Runtime "<id>" provisions no per-session runtime image for this session (<why>), so agentConfig.runtimeImageRef cannot apply; the override never changes a shared Deployment
 ```
 
-`<why>` is one of "the runtime takes the warm-pool lane, not a per-session Kueue
-host", "the loop runs on the shared harness Deployment and the tools in the
-OpenShell shared workspace", or "AGENT_WORKFLOW_HOST_BACKEND is not kueue, so no
-per-session host is built".
-
 ### Recipe
 
 1. Get a digest for that image family. The `*-sandbox` families are built by the
    hub outer-loop lane on pushes to `main` as
-   `ghcr.io/pittampalliorg/<repo>:git-<sha>` (path-gated per image);
-   `cli-agent-py-sandbox` additionally has an any-commit hub Pipeline
-   `build-cli-agent-py-sandbox-activation` (param `source_revision`, results
-   `image_ref`/`image_digest`, no pin or Git write). The PR-head lane
-   (`pr-build-workflow-builder`) currently builds only the root
-   `workflow-builder` image, which is NOT an override family. Build lanes and
-   their statuses: `gitops`.
+   `ghcr.io/pittampalliorg/<repo>:git-<sha>` (path-gated per image; the legacy
+   `cli-agent-py-sandbox` build is retired). The PR-head lane
+   (`pr-build-workflow-builder`) builds only the root `workflow-builder` image,
+   which is NOT an override family. Build lanes and their statuses: `gitops`.
 
    ```bash
    docker buildx imagetools inspect \
-     ghcr.io/pittampalliorg/cli-agent-py-sandbox:git-<sha>   # read `Digest:`
+     ghcr.io/pittampalliorg/dapr-agent-py-sandbox:git-<sha>   # read `Digest:`
    ```
 
 2. Put BOTH on ONE canary agent — never one an evaluation subject references.
@@ -319,13 +314,15 @@ per-session host is built".
 5. Remove `runtimeImageRef` (or the canary) when done. Promotion still goes
    through the release pins — this is a test lane, never a delivery path.
 
-## Active Runtime Summary (13 runtimes: 12 verified, 1 unverified)
+## Active Runtime Summary (8 runtimes: 7 verified, 1 unverified)
 
-Verified (12): `dapr-mastra`, `dapr-mastra-local`, `dapr-agent-py`,
-`dapr-agent-py-local`, `claude-executor-py`, `codex-executor-py`,
-`google-executor-py`, `cua-agent-py`, `cua-browser-agent-py`,
-`claude-code-cli`, `codex-cli`, `agy-cli`. (`kimi-code-cli` and
-`claude-code-cli-glm` are retired.)
+Verified (7): `dapr-mastra`, `dapr-agent-py`, `claude-executor-py`,
+`codex-executor-py`, `google-executor-py`, `cua-agent-py`,
+`cua-browser-agent-py`.
+
+Retired tombstones (7, rejected on dispatch): `kimi-code-cli`,
+`claude-code-cli-glm`, `dapr-agent-py-local`, `dapr-mastra-local`,
+`claude-code-cli`, `codex-cli`, `agy-cli`.
 
 Unverified (1), with cause:
 
@@ -379,7 +376,7 @@ Always re-read the generated `## Current runtimes` table in
 - `services/shared/runtime-registry.json`,
   `services/shared/runtime-conformance-results.json`
 - `scripts/runtime-conformance/{run-static.sh,merge.py,gate.py,live.py}`
-- `services/{dapr-agent-py,cli-agent-py,claude-executor-py,codex-executor-py,google-executor-py,browser-use-agent,dapr-mastra}/tests/conformance/`
+- `services/{dapr-agent-py,claude-executor-py,codex-executor-py,google-executor-py,browser-use-agent,dapr-mastra}/tests/conformance/`
 - `src/lib/server/agents/swap-safety.ts`
 - `src/lib/agents/runtime-image-ref.ts`,
   `src/lib/server/agents/runtime-image-override.ts`,

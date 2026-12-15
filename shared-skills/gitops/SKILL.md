@@ -1,6 +1,6 @@
 ---
 name: gitops
-description: "Operate PittampalliOrg/stacks delivery and recovery, with dev as the default shared target. Use for ArgoCD or argocd-agent health, Source Hydrator and GitOps Promoter, hub Tekton builds (git-pinned Tasks, Tekton Chains v0.29.0), the Option B artifact release lane (release-verifier VSA, release-review release-verify, exact-head merger, automatic code re-pin, dev Kyverno VSA enforcement), release and runtime image pins, generated overlays, deployment inventory, secrets, Tailscale exposure, Dapr workload readiness, Workflow MCP deployment/auth wiring, and live rollout proof. Use kubernetes-capacity for shared capacity policy, preview-environments for PreviewEnvironment lifecycles, platform-monitoring for the signal pipeline, notification kinds, and Drasi/CDC health, cluster-desired-state for full cluster recreation, and software-factory for the Delivery Board issue-to-merged-PR lane."
+description: "Operate PittampalliOrg/stacks delivery and recovery, with dev as the default shared target. Use for ArgoCD or argocd-agent health, Source Hydrator and GitOps Promoter, hub Tekton builds (git-pinned Tasks, Tekton Chains v0.29.0), the Option B artifact release lane (release-verifier VSA, release-review release-verify, exact-head merger, automatic code re-pin, dev Kyverno 3-namespace VSA enforcement), agent-substrate v1.1.0 & CronJob/substrate-gc delivery, claude-executor-harness 2/2 HA, release and runtime image pins, generated overlays, deployment inventory, secrets, Tailscale exposure, Dapr workload readiness, Workflow MCP deployment/auth wiring, and live rollout proof. Use agent-substrate for gVisor actor/tag/GC operations, kubernetes-capacity for shared capacity policy, preview-environments for PreviewEnvironment lifecycles, platform-monitoring for the signal pipeline and Drasi/CDC health, cluster-desired-state for full cluster recreation, and software-factory for the Delivery Board issue-to-merged-PR lane."
 ---
 
 # GitOps
@@ -223,9 +223,23 @@ enforcement**. The legacy admission epoch (`factory-build-epoch`,
   `ValidatingAdmissionPolicy/kyverno-enforcement-guard`, with CEL `podImages`
   deduplication):
   - `hub-release-enforce` — enforces rotated `hubChains` provenance (for
-    `agent-overrides` and `ap-piece-*`) plus the third-party allow-list.
-  - `hub-release-vsa` — enforces `releaseVerifier`-signed `PASSED` VSA on
-    `workflow-builder`, `openshell`, `dapr-system`, and `preview-control-system`.
+    `agent-overrides` and `ap-piece-*`) plus the third-party allow-list
+    (covering `ate-system` and `podcertificate-controller-system` for all 10
+    digest-pinned `ghcr.io/agent-substrate/substrate/*:v1.1.0` images plus
+    `busybox:1.36.1-uclibc`).
+  - `hub-release-vsa` — enforces `releaseVerifier`-signed `PASSED` VSA on the
+    **3** hub-Tekton first-party namespaces: `workflow-builder`, `dapr-system`,
+    and `preview-control-system` (`openshell` namespace is retired).
+- **Agent Substrate `v1.1.0` & retired build targets.** `dev-agent-substrate-crds`
+  (wave `-90`), `dev-agent-substrate-podcert` (wave `-80`), and
+  `dev-agent-substrate` (wave `-70`) deliver Agent Substrate `v1.1.0`
+  (`WorkerPool/gvisor-dev` `5/5`, `SandboxConfig/gvisor-default` `v9`,
+  `atenet-router`, `atenet-egress` `wfb` `:50051`, `atelet` OTLP relay `#4364`).
+  `CronJob/substrate-gc` (ns `workflow-builder`, sync wave `70`, every 15m,
+  `curlimages/curl:8.10.1`, Bearer `INTERNAL_API_TOKEN`) drives
+  `POST /api/internal/substrate/gc`. The legacy `openshell`,
+  `openshell-agent-runtime`, and `cli-agent-py-sandbox` builds/overlays are
+  **RETIRED** (use `agent-substrate` for Substrate operations).
 - **Canonical Kubernetes `resource.Quantity` (`D662`).** Always write exact
   binary/SI multiples in canonical form (e.g. `4Gi`, never `4096Mi`) so ArgoCD
   Server-Side Diff matches API-server normalized state instead of looping in
@@ -289,7 +303,8 @@ the older `Task-update-stacks-image` and standalone pointer workflow are retired
 | Diagnose Workflow MCP auth                               | Use the `workflow-builder` skill and `docs/workflow-mcp-server.md`; separate workspace keys, optional session context, and internal assertions                  |
 | Deliver or recover durable execution evidence            | Inspect `docs/execution-evidence.md`, object-store config, archive reconciler env, ClickHouse evidence tables, release pins, and the live query surface          |
 | Roll the `dapr-mastra` or `dapr-agent-py-sandbox` pin    | `dapr-mastra` feeds `dapr-mastra-harness` (85 s graceful drain) separately from `dapr-agent-py-sandbox`, which feeds `dapr-agent-harness` and the BFF executor image; wait for `rollout status` on the affected harness, `workflow-orchestrator`, and `workflow-builder` before a live proof |
-| Roll the `*-executor-py-sandbox` pins                    | `{claude,codex,google}-executor-py-sandbox` feed both the Tier A warm shared executor harnesses (`claude-executor-harness`, `codex-executor-harness`, `google-executor-harness`, configured with 16 MiB gRPC message limits per `stacks#19205`) and the BFF `AGENT_RUNTIME_*_EXECUTOR_DEFAULT_IMAGE` per-session/team defaults; wait for `rollout status` on the affected `*-executor-harness`, `workflow-orchestrator`, and `workflow-builder` before a live proof |
+| Roll the `*-executor-py-sandbox` pins                    | `{claude,codex,google}-executor-py-sandbox` feed both the Tier A warm shared executor harnesses (`claude-executor-harness` `2/2` HA + PDB on dev, `codex-executor-harness`, `google-executor-harness`, configured with 16 MiB gRPC message limits per `stacks#19205`) and the BFF `AGENT_RUNTIME_*_EXECUTOR_DEFAULT_IMAGE` per-session/team defaults; wait for `rollout status` on the affected `*-executor-harness`, `workflow-orchestrator`, and `workflow-builder` before a live proof |
+| Operate Agent Substrate `v1.1.0` hands, tags, or GC      | Use `agent-substrate` (`ate-system`, `WorkerPool/gvisor-dev` `5/5`, `CronJob/substrate-gc`) |
 | Deliver a Kiota generated action                         | Use `generated-actions` for package authoring and promotion; then prove the reviewed Workflow Builder package, seed hook, `kiota-mcp` / `generated-action-runtime` image pins, hydration/promotion, live catalog row, and one credential-reference execution |
 | Triage a run start refused `409 instance_conflict_live`  | Compare the durable instance against its execution row: the instance is live while the row reads terminal. Find the divergence; `WORKFLOW_ALLOW_DESTRUCTIVE_ID_REUSE=true` is a rollback lever, not a fix |
 | Diagnose Tailscale exposure                              | Read the owning Ingress/LoadBalancer/ProxyGroup manifests, `docs/tailscale-naming.md`, and `policy.hujson`; identify device versus service-host ownership first |
@@ -357,12 +372,12 @@ bulk-sync or restart unrelated controllers to hide the first causal error.
   move in the same change). Never state a fleet version from one target's manifests.
 - Runtime selection comes from the workflow-builder runtime registry and live
   deployment env, not from a remembered pod label.
-- On dev, `WORKFLOW_WORKSPACE_LEASE_SECONDS=900` (15m, rendered by
-  `render-workflow-builder-release-overlays.sh`, `stacks#19206`) caps idle
-  OpenShell review-sandbox retention so completed/superseded reviews do not pin
-  worker memory for the 2h fallback, and Tier A `*-executor-harness`
-  Deployments require 16 MiB gRPC message limits (`stacks#19205`) for durable
-  executor transcript/state traffic.
+- On dev, `CronJob/substrate-gc` (sync wave `70`, every 15m -> `POST
+  /api/internal/substrate/gc`) reaps orphaned Agent Substrate actors and excess
+  snapshot tags in `s3://ate-snapshots` (replacing retired OpenShell sandbox
+  retention), and Tier A `*-executor-harness` Deployments (`claude-executor-harness`
+  at `2/2` HA + PDB) require 16 MiB gRPC message limits (`stacks#19205`) for
+  durable executor transcript/state traffic.
 - `system-live` is one immutable preview generation across stacks candidate paths
   and Workflow Builder services. Cataloged Deployments and the registered
   `development-module` hot-reload; `dapr-agent-py` is a session runtime needing a

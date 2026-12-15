@@ -1,0 +1,4 @@
+interface:
+  display_name: "Agent Substrate"
+  short_description: "Operate Agent Substrate v1.1.0 gVisor hands on dev."
+  default_prompt: "Use $agent-substrate to inspect or troubleshoot Agent Substrate v1.1.0 on dev (WorkerPool/gvisor-dev, SandboxConfig v9, atenet-router/egress, Golden Repo Tags, native checkpoints, CronJob/substrate-gc, 8-service OTel traces, or RESOURCE_EXHAUSTED saturation)."

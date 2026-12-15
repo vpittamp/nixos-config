@@ -57,26 +57,28 @@ fallback and no migration.
 Read `services/shared/runtime-registry.json` for the live set rather than
 trusting a remembered list. Current runtime topologies:
 
-- `dapr-mastra` — platform `defaultRuntimeId` (`hostMode: harness`, workspace
-  `openshell-shared`). The LLM loop runs on the replicated `dapr-mastra-harness`
-  Deployment and tools run in a shared OpenShell workspace; `dapr-mastra-local`
-  pairs the same harness with a per-session `sandbox-executor` pod.
+- `dapr-mastra` — platform `defaultRuntimeId` (`hostMode: harness`,
+  `workspaceBackend: agent-substrate`). The LLM loop runs on the replicated
+  `dapr-mastra-harness` Deployment and tools run in a per-session gVisor Agent
+  Substrate actor microVM (`ate-system` `WorkerPool/gvisor-dev`).
 - `dapr-agent-py` — `legacyDefaultRuntimeId`, `benchmarkEligible: true`
-  (`hostMode: harness`, workspace `openshell-shared`). The LLM loop runs on the
-  replicated `dapr-agent-harness` Deployment and tools run in a shared
-  OpenShell workspace (`evaluation-trial-<id>` for a trial), with no
-  per-session executor pod. `dapr-agent-py-local` uses `sandbox-executor`.
+  (`hostMode: harness`, `workspaceBackend: agent-substrate`). The LLM loop runs
+  on the replicated `dapr-agent-harness` Deployment and tools run in a
+  per-session gVisor Agent Substrate actor microVM, with no per-session Kueue
+  pod.
 - `claude-executor-py`, `codex-executor-py`, `google-executor-py` —
   conformance-verified durable executors (`hostMode: per-session-pod`,
   workspace `pod-local`) with standing Tier A warm shared harnesses
-  (`{claude,codex,google}-executor-harness` via `sharedHarnessAppIdConfigKey`)
-  for shell-free `runtimeIsolation: "auto"` turns.
-- CLI/CUA/browser descriptors — `hostMode: per-session-pod`, a declared
-  capability exception for a native PTY, CUA device, or browser sidecar
-  (`claude-code-cli`, `codex-cli`, `agy-cli` are `benchmarkEligible: true` with
-  `pod-local-with-output-sync` patch capture).
+  (`claude-executor-harness` `2/2` HA, `codex-executor-harness`,
+  `google-executor-harness` via `sharedHarnessAppIdConfigKey`) for shell-free
+  `runtimeIsolation: "auto"` turns or `shared-harness-substrate` hands.
+- CUA/browser descriptors (`cua-agent-py`, `cua-browser-agent-py`,
+  `browser-use-agent`) — `hostMode: per-session-pod`, a declared capability
+  exception for a CUA device or browser sidecar.
 
-The former `shared-pool` host mode, `agent-runtime-pool-*` workloads, and the
+The former `openshell-shared` backend, `sandbox-executor` (`dapr-mastra-local`,
+`dapr-agent-py-local`), `services/cli-agent-py` (`claude-code-cli`, `codex-cli`,
+`agy-cli`), `shared-pool` host mode, `agent-runtime-pool-*` workloads, and the
 `dapr-agent-py-harness` alias are retired. Do not reintroduce those names or
 infer physical topology from a runtime id, app id, env var, or pod name.
 
@@ -192,17 +194,18 @@ failed launch, or a BFF restart leaves nothing polling.
   identity or attach cases to an older subset.
 - Resolve the official `swebench/sweb.eval.x86_64.<instance>` Docker Hub image
   to its linux/amd64 platform digest; do not launch from `latest`.
-- Validate the current `openshell-compat-v7` boundary: default user and primary
-  group `sandbox`, non-root UID, `HOME=/sandbox`, writable `/sandbox/.git`,
+- Validate the current sandbox compatibility contract from source: default
+  non-root `sandbox` user/group, `HOME=/sandbox`, writable `/sandbox/.git`,
   Python, Git, POSIX shell, `ip`, `getent`, and `rg`. A compatibility wrapper
   seeds the official `/testbed` checkout into the native `/sandbox` workspace
   without removing image-baked ignored artifacts. If the source image fails,
   the expected path is a separate minimal hub-built compatibility image; never
   modify the image during campaign execution.
 - Require exact-ready artifact coverage before start.
-- Require the `evaluation-hermetic` OpenShell policy profile for subject
-  workspaces. Subject commands are outbound-default-deny: inference and the
-  official harness run outside that sandbox, so the checkout needs no source
+- Require hermetic outbound-default-deny egress policy on subject workspaces
+  (OpenShell is retired; isolated subject hands run on Agent Substrate `v1.1.0`
+  with declarative `EgressPolicy` enforced by `atenet-egress`). Inference and
+  the official harness run outside that sandbox, so the checkout needs no source
   host, package registry, or model-provider access.
 - Prove hermeticity on a canary by attempting a bounded request to the task's
   public source host from the subject workspace. Any successful source lookup,
@@ -225,20 +228,20 @@ verifier image must be digest-pinned and receives only the declared artifact
 boundary. Require canonical `reward.json`/`reward.txt`, logs, and provenance;
 Harbor containers do not own campaign state or retries.
 
-**Verifier execution.** Scoring runs against the RETAINED sandbox rather than
-replaying a captured patch, whenever the trial qualifies: adapter `harbor`,
-verifier `environmentMode: shared`, and an ordinary-workflow sandbox claim
-whose workspace topology is OpenShell-shared. `resolveHarborVerifierExecution`
-then returns `retained-sandbox`, and the Tekton `evaluation-harbor-trial` Task
-execs the tests into the sandbox the agent actually mutated. Non-git workspace
-state — installed packages, running services, files outside the checkout —
-survives into scoring, matching Harbor's own shared-verifier semantics.
+**Verifier execution.** Scoring runs against the RETAINED workspace rather than
+replaying a captured patch whenever the trial qualifies (`harbor`, verifier
+`environmentMode: shared`, and an ordinary-workflow shared-workspace claim
+admitted by `resolveHarborVerifierExecution`). Otherwise patch replay stays the
+plan by typed reason (`not-harbor`, `separate-verifier-image`,
+`no-retained-sandbox-claim`, or `workspace-topology-not-shared`); pod-local
+runtimes only sync a patch artifact, so they never qualify. Read the mode from
+the scorer provenance (`verifier.execution`) before interpreting any Harbor score.
 
-Patch replay stays the plan, by typed reason, for `not-harbor`,
-`separate-verifier-image`, `no-retained-sandbox-claim`, and
-`workspace-topology-not-shared`; pod-local CLI runtimes only sync a patch
-artifact into their sandbox, so they can never qualify. Read the mode from the
-scorer provenance (`verifier.execution`) before interpreting any Harbor score.
+**Substrate GC protection (`wfb#6242`):** `POST /api/internal/substrate/gc`
+(driven every 15m by `CronJob/substrate-gc`) reads `workflow_workspace_sessions`
+and `benchmark_run_instances` and fails closed — active benchmark/evaluation
+actors and pinned checkpoint/workspace tags are never reaped mid-trial (see
+`agent-substrate`).
 
 That distinction is the triage rule: with `verifier.execution =
 retained-sandbox`, a reward of 0 alongside a real test failure is a genuine

@@ -87,7 +87,7 @@ only the live nodes.
 | Drain | PDB-protected pods block the built-in drain: `kubectl drain --disable-eviction <node>`, then `talosctl upgrade --drain=false -n <node>` |
 | CNPG primary | Before draining the primary's node, move it with `kubectl patch cluster <name> --subresource=status` on `targetPrimary`; do not wait for the drain to trigger a failover |
 | Label and RuntimeClass | Nodes carry `stacks.io/gvisor=true`; RuntimeClass `secure-gvisor` uses that nodeSelector |
-| Prove | Interactive CLI profiles on execution class `interactive-cli-gvisor`: `claude-code-cli` PASSes the PTY + JuiceFS + headless-print matrix; `codex-cli` requires a valid user credential; `agy-cli` is NOT gVisor-compatible (needs `Unconfined` seccomp, which `runsc` cannot provide; `kimi-code-cli` and `claude-code-cli-glm` are retired) — see workflow-builder `docs/interactive-cli-sessions.md`. Production `dapr-mastra`, `dapr-agent-py`, and durable executor (`{claude,codex,google}-executor-py`) workloads stay on `runc`. |
+| Prove | Agent Substrate `v1.1.0` (`agent-substrate` skill): `WorkerPool/gvisor-dev` (`5/5` warm gVisor workers in `ate-system`, `SandboxConfig/gvisor-default` `v9` `20261207.3`, `stacks.io/gvisor=true`) runs isolated gVisor actor microVMs for `dapr-mastra`, `dapr-agent-py`, and `shared-harness-substrate` executor hands (`services/cli-agent-py` runtimes `claude-code-cli`/`codex-cli`/`agy-cli` and `openshell` are retired). Harness Deployments (`dapr-mastra-harness`, `dapr-agent-harness`, `*-executor-harness`) and writable `*-executor-py-sandbox` pods stay on `runc`. |
 
 Repeat the drain/upgrade/uncordon cycle per worker and confirm the node reports
 the extension and the `stacks.io/gvisor=true` label before moving on.

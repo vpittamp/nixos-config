@@ -9,7 +9,7 @@
     },
     {
       "id": 2,
-      "prompt": "A dapr-agent-py-local session emitted compaction_error and then went quiet for a second, then kept going. Was anything lost?",
+      "prompt": "A dapr-agent-py session emitted compaction_error and then went quiet for a second, then kept going. Was anything lost?",
       "expected_output": "Reads the session_events timeline and shows the source_event_id prefix moving from one dapr-agent-harness pod to another (class a), checks that the agent.iteration count equals the agent.llm_usage count so no call_llm was duplicated, and inspects agent_py_state for the lowercased _workflow_compaction: checkpoint key and the append-only durable entry (convert_from(value,'UTF8')). Concludes the compaction_error from the dying replica is fenced and harmless, notes the agent can call read_session_events under event_log to recover pre-compaction context, and does not delete pods or edit rows.",
       "files": []
     },

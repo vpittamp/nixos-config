@@ -1,6 +1,6 @@
 ---
 name: agent-session-recovery
-description: "Recover and do forensics on Workflow Builder durable agent sessions and runs after a harness replica, orchestrator, executor sandbox, or completion-event loss on dev. Use for a stuck or divergent execution row, a lost child completion, the in-band repoll lane and workflow_script_calls journal, session_events and agent_py_state and wfstate_state forensics, host status probes, compaction checkpoints, and stop/purge/reset/resume lifecycle choices. Use workflow-builder for ordinary run debugging and runtime-conformance for runtime admission."
+description: "Recover and do forensics on Workflow Builder durable agent sessions and runs after a harness replica, orchestrator, Agent Substrate actor hand, or completion-event loss on dev. Use for a stuck or divergent execution row, a lost child completion, the in-band repoll lane and workflow_script_calls journal, session_events and agent_py_state and wfstate_state forensics, host status probes, kubectl-ate Substrate actor/tag inspection (SyncSuspendActor, RevertActor, CreateTag, POST /api/internal/substrate/gc), compaction checkpoints, and stop/purge/reset/resume lifecycle choices. Use agent-substrate for gVisor Substrate operations, workflow-builder for ordinary run debugging, and runtime-conformance for runtime admission."
 ---
 
 # Agent Session Recovery
@@ -61,7 +61,7 @@ completions").
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | (a) harness replica deleted mid-turn   | The same workflow instance resumes on another `dapr-agent-harness` replica within ~1s.                                                                    | `session_events.source_event_id` prefix changes pod (`dapr-agent-harness-<pod>:<epoch>:<n>`); `agent.iteration` count == `agent.llm_usage` count (no duplicate `call_llm`); a `compaction_error` from the dying pod is fenced and harmless. |
 | (b) orchestrator rolled mid fan-out    | Execution id unchanged; children keep running on their own hosts; lost completion events are recovered in-band by the repoll lane.                         | `customStatus.repolled` / `repollProbes`; every `workflow_script_calls` row ends `done`, none `skipped`; parent `customStatus.terminal.outcome = success`; no stop/resume used.                                                     |
-| (c) executor sandbox deleted mid-turn  | That one tool call errors (`Error: ... sandbox executor unavailable ...` in the tool result); the execution continues on the recreated pod (same FQDN, same token). | `GET /executor/healthz` on the new pod reports `workspaceReady`; later `agent.tool_result` rows succeed; same execution reaches terminal.                                                                                            |
+| (c) Agent Substrate actor / hand disruption | That one tool call errors (or `CreateActor`/`ResumeActor` backs off on `RESOURCE_EXHAUSTED` `#6240`); the harness brain keeps running and can retry or revert via `RevertActor` / CoW `source_tag`. (Legacy `sandbox-executor` / `openshell` recovery is retired.) | `kubectl-ate --context dev get actors,tags -a workflow-builder` shows healthy actor state; `agent.tool_result` recovers on subsequent turns; 8-service OTel trace stitches through `atenet-router` -> `atelet` -> `sandbox_executor`; same execution reaches terminal. |
 | (d) lost terminal projection           | Execution row `running` while Dapr says terminal; the reconciler execution-liveness lane repairs it within a tick.                                        | `[session-reconciler] tick:` log shows `executionLivenessScanned`/`executionLivenessRepaired`; the row flips to the envelope's outcome, never to Dapr `COMPLETED` blindly.                                                          |
 
 Judge outcome ONLY by `customStatus.terminal` (`{outcome, error, source}`) or
@@ -94,7 +94,7 @@ resume.
 | Row `running`, no new `session_events` for minutes                 | Host status probe (`runtimeStatus`), last event `source_event_id` pod, harness/executor pod state              | If host says terminal: wait one reconciler tick (class d). If host RUNNING: it is progressing; do nothing.                                                            |
 | Row `running`, host 404 `Agent run not found`                      | Parent `wfstate_state` history for the child's completion row; `workflow_script_calls` status                 | Dynamic-script with repoll marker: wait for `repolled` to increment. Pre-marker history: stop `terminate` + UI/API resume-after-edit (re-runs only lost calls; not an MCP tool). |
 | Fan-out `customStatus` frozen at stale `outstanding` after a roll  | `customStatus.repolled`/`repollProbes`, journal rows                                                          | Wait for the repoll timer (120s default); never relaunch.                                                                                                            |
-| Tool result `sandbox executor unavailable`                         | `kubectl get pod agent-host-<gen>`; `/executor/healthz` `workspaceReady`                                      | None; class (c) continues on the recreated pod. Only escalate if the Sandbox CR itself is gone.                                                                      |
+| Tool result reports Substrate actor error or `RESOURCE_EXHAUSTED`  | `kubectl-ate --context dev get actors,tags -a workflow-builder`; `kubectl --context dev -n ate-system get workerpool gvisor-dev` | Transient `RESOURCE_EXHAUSTED` backs off automatically (`SUBSTRATE_WORKERPOOL_BACKOFF_MAX_WAIT_MS`, `#6240`); verify `CronJob/substrate-gc` or use `POST /api/internal/substrate/gc` (`agent-substrate` skill) rather than deleting actors by hand. |
 | `compaction_error` event, then turn continues on another pod       | `agent.iteration` vs `agent.llm_usage` counts; `_compaction:` key in `agent_py_state`                          | None; fenced by class (a). Duplicate `call_llm` would be the real finding.                                                                                           |
 | Start returns 409 `instance_conflict_live`                         | Dapr says RUNNING/PENDING/SUSPENDED for a deterministic id whose row reads terminal                            | Investigate the divergence; stop with `purge` or `reset` on the prior occupant before reuse. Never `WORKFLOW_ALLOW_DESTRUCTIVE_ID_REUSE` as a shortcut.              |
 | Agent lost context after compaction                                | `compaction_complete` (`mode: "projection"`, `eventSequenceCursor`), `ReadSessionEvents` in the roster line    | Under `event_log` the agent calls `read_session_events(after_sequence=…)` itself; verify the durable entry still holds pre-compaction messages.                       |
@@ -132,23 +132,51 @@ shared `services/shared/executor_host/`):
   terminates cleanly behind patch `executor-approval-round-limit-terminate-v1`,
   emitting `agent.error` + `session.status_terminated`
   (`terminationReason="approval_round_limit"`).
-- **Tier A harnesses & Tier B team pods:** shell-free sessions under
-  `runtimeIsolation: "auto"` run on standing Tier A warm shared harnesses
-  (`claude-executor-harness`, `codex-executor-harness`,
+- **Tier A harnesses, Substrate Hands & Tier B team pods:** shell-free sessions
+  under `runtimeIsolation: "auto"` and `shared-harness-substrate` sessions
+  (such as Opus 5.5 reviews paired with gVisor Agent Substrate Actor Hands,
+  `#6239`) run on standing Tier A warm shared harnesses
+  (`claude-executor-harness` `2/2` HA + PDB on dev, `codex-executor-harness`,
   `google-executor-harness`, 16 MiB gRPC limits `stacks#19205`, ephemeral
   `executor-auth` broker) reached via Dapr invoke; Tier B `podSharing: "team"`
   co-locates same-runtime teammates on one Sandbox pod reached on pod IP
   `:8002`.
-- **S3 durable code checkpoints (`#5608`):** writable per-session/team
+- **Native Substrate & S3 code checkpoints (`#6225`/`#6229`/`#6237`/`#5608`):**
+  Agent Substrate workspaces capture native overlay checkpoints via
+  `SyncSuspendActor` -> `CreateTag` (`wfb-ck-*`), restore in place via
+  `RevertActor`, or branch via CoW `CreateActor(source_tag)` (with compensating
+  resume and orphan tag cleanup on failure). Writable per-session/team pod
   workspaces capture best-effort durable S3 code checkpoints at turn idle and
-  finalize (retrying with `forceSnapshot=True` at finalize if a turn capture
-  did not reach `remoteStatus == "pushed"`); read-only and Tier A shared-harness
-  sessions skip auto-checkpoints.
+  finalize (`forceSnapshot=True` retry at finalize if `remoteStatus != "pushed"`).
+
+## Agent Substrate (`v1.1.0`) Actor Forensics & GC
+
+OpenShell (`openshell-shared`), `sandbox-executor` (`dapr-agent-py-local`,
+`dapr-mastra-local`), and `cli-agent-py` recovery paths are **RETIRED**. For
+`dapr-mastra`, `dapr-agent-py`, and `shared-harness-substrate` executor hands
+on `dev` (see `agent-substrate` for full topology):
+
+- **Inspect actors, tags, and templates (read-only):**
+  ```bash
+  kubectl-ate --context dev get actors,tags,templates -a workflow-builder
+  kubectl --context dev -n ate-system get pods,workerpools
+  ```
+- **Orphaned actor & snapshot-tag reclamation:** `POST /api/internal/substrate/gc`
+  (`#6242`, triggered every 15m by `CronJob/substrate-gc` in `workflow-builder`,
+  sync wave `70`) reaps terminal/orphaned actors past `orphanActorGraceSeconds`
+  (900s), excess `wfb-ck-*` checkpoint tags, superseded Golden Repo Tags, and
+  warm browser tags while failing closed on active sessions,
+  `workflow_workspace_sessions`, `benchmark_run_instances`, borrowed tags, and
+  unknown prefixes. Prefer triggering/inspecting GC over manual `kubectl-ate`
+  deletes.
+- **Checkpoint recovery:** prefer `RevertActor` (in-place rollback) or CoW
+  `CreateActor(source_tag)` (fork) through the product checkpoint APIs rather
+  than mutating `ate-snapshots` objects directly.
 
 ## Mastra Harness (`dapr-mastra-harness`) Forensics
 
-For `dapr-mastra` and `dapr-mastra-local` sessions, read Mastra-specific
-resiliency and telemetry before treating a quiet run as wedged:
+For `dapr-mastra` sessions (`dapr-mastra-local` is retired), read
+Mastra-specific resiliency and telemetry before treating a quiet run as wedged:
 
 - **Graceful drain (`85s`):** `dapr-mastra-harness` uses an `85s` graceful
   drain window on pod termination so in-flight activities settle cleanly.
