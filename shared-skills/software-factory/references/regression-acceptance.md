@@ -96,8 +96,8 @@ authority before resending; never resend a changed request under the same key.
   `services/shared/factory-regression-{vitest-runner.mjs,pytest-runner.py}`,
   `src/lib/domain/factory-regression-ci.ts`,
   `src/lib/server/application/adapters/github-factory-regression-ci-proof.ts`) cannot self-certify
-  via CI and requires explicit operator `accept_factory_regression` plus host OpenShell
-  `RegressionProof` execution.
+  via CI and requires explicit operator `accept_factory_regression` plus isolated host
+  `RegressionProof` execution (OpenShell is retired; host hands run on Agent Substrate `v1.1.0`).
 - **Baseline-safe authoring (`D668`/`D679a`):** cause cases on baseline must fail by `AssertionError`,
   never module-load or `TypeError`. Never top-level statically import a newly created module or
   export in a cause-only test file; use dynamic `await import(...).catch(() => ({}))` inside the test.
@@ -106,7 +106,7 @@ authority before resending; never resend a changed request under the same key.
 
 Run the real runners (`services/shared/factory-regression-{vitest,pytest}-runner.*`) on a
 baseline tree (baseline + control files from head) and the head tree, with the lock-pinned
-toolchain (`services/openshell-sandbox/factory-regression/node-pnpm-lock.yaml`,
+toolchain (root `pnpm-lock.yaml`,
 `services/shared/factory-regression-pytest-requirements.lock`) under `env -i ... -I -B`.
 Cause cases must fail by assertion on baseline and pass on head. Preservation cases must
 pass on both.

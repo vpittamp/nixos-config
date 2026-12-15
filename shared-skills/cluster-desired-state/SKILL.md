@@ -104,6 +104,16 @@ Do not call a rebuild complete until all of these are demonstrated:
   device or service-host ownership model.
 - Workflow Builder and one representative durable workflow path are healthy
   when that workload belongs on the target.
+- On `dev`, **Agent Substrate `v1.1.0`** (`dev-agent-substrate-crds`,
+  `dev-agent-substrate-podcert`, `dev-agent-substrate`) is healthy across
+  `ate-system` (`WorkerPool/gvisor-dev` `5/5`, `SandboxConfig/gvisor-default`
+  `v9`, `atenet-router`, `atenet-egress`, `atelet`) and
+  `podcertificate-controller-system` (Talos feature gates `ClusterTrustBundle`,
+  `ClusterTrustBundleProjection`, `PodCertificateRequest` and
+  `siderolabs/gvisor` baked via `provision-spoke.sh`; one-time secrets/DB/MinIO
+  bootstrap + post-sync `workflow-builder` atespace bootstrap via
+  `agent-substrate`). The legacy `openshell` namespace is **RETIRED** and must
+  not be recreated.
 - Control-plane component versions (Dapr in particular) are pinned per target
   and per profile — the shared base and the preview vCluster provisioner each
   carry their own. Verify the rebuilt target's own pin; do not assert or expect
@@ -140,6 +150,7 @@ Start with these current sources in `PittampalliOrg/stacks`:
 - `packages/overlays/{hub,dev}/`
 - `packages/components/hub-management/`
 - `packages/components/spoke-tailscale-secrets/CONTRACT.md`
+- `packages/components/addons/agent-substrate-dev/CONTRACT.md`
 - `packages/components/hub-onepassword/README.md`
 
 Use `docs/gitops-architecture-overview.md` and `docs/cluster-operations.md` as

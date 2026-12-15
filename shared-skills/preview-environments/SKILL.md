@@ -258,56 +258,58 @@ Public builder profiles are:
 
 - `codex-executor-py` (default for new DevelopmentRuns post-M12 `#5630`; existing runs keep their stamped runtime)
 - `claude-executor-py`, `google-executor-py` (conformance-verified durable executors)
-- `dapr-mastra`, `dapr-agent-py` (harness-backed runtimes)
-- `claude-code-cli`, `codex-cli`, `agy-cli` (legacy interactive CLI profiles)
+- `dapr-mastra`, `dapr-agent-py` (harness-backed runtimes using Agent Substrate gVisor hands on dev)
 
 Fixture-local `*-host` identifiers are internal mappings, not caller input.
-`adk-agent-py` and `kimi-code-cli` are retired. Do not restore them or a
-Pydantic preview runtime. General Pydantic AI skills remain valid for unrelated
-upstream applications; they are not Workflow Builder runtime authority.
+`adk-agent-py`, `kimi-code-cli`, `claude-code-cli-glm`, `claude-code-cli`,
+`codex-cli`, `agy-cli`, `dapr-agent-py-local`, and `dapr-mastra-local` are
+retired. Do not restore them or a Pydantic preview runtime. General Pydantic AI
+skills remain valid for unrelated upstream applications; they are not Workflow
+Builder runtime authority.
 
-### Durable executor builders, `preview_broker` egress, and workspace cutover
+### Preview vClusters vs Agent Substrate Hands & `preview_broker` Egress
+
+Keep the two isolation planes cleanly distinct:
+
+- **PreviewEnvironment vClusters + MinIO overlays (`preview_source_state`)**
+  host the live application under test, its hot-reload receivers, and its logical
+  `preview_<name>` database.
+- **Agent Substrate `v1.1.0` gVisor Actor Hands (`ate-system`, `agent-substrate`)**
+  host isolated tool/workspace execution for `dapr-mastra`, `dapr-agent-py`, and
+  `shared-harness-substrate` executor sessions on physical dev (OpenShell is
+  retired).
+
+Durable executor and preview-egress rules:
 
 - `claude-executor-py`, `codex-executor-py`, and `google-executor-py` supervise
   `wfb-development watch` inside their pod lifespan (`#5598`, skipped on Tier A
-  shared harnesses or when `CLI_DEV_WATCH=0`), capture durable S3 code
-  checkpoints on turn/finalize (`#5608`), and use a companion OpenShell Hand
-  when pod-local executor builders invoke `RegressionProof` (`#5601`).
+  shared harnesses or when `CLI_DEV_WATCH=0`) and capture durable S3 code
+  checkpoints on turn/finalize (`#5608`).
 - Shell-free browser critic and baseline-capture agents route onto standing
-  Tier A warm shared harnesses (`*-executor-harness`) via
+  Tier A warm shared harnesses (`claude-executor-harness` `2/2` HA,
+  `codex-executor-harness`, `google-executor-harness`) via
   `runtimeIsolation: "auto"` (`#5612`, 0-Sandbox dispatch).
 - **Zero-credential preview egress (`authMode: "preview_broker"`, `#5781`/`#5792`/`#5795`):**
   inside a preview (`PREVIEW_RUNTIME_EGRESS_URL`), headless durable executors
-  (never `interactiveTerminal` CLIs) auto-default omitted/`user_subscription`
-  authMode to `"preview_broker"`, receiving inert key `preview-broker-inert` and
+  auto-default omitted/`user_subscription` authMode to `"preview_broker"`,
+  receiving inert key `preview-broker-inert` and
   `http://preview-runtime-egress.workflow-builder.svc.cluster.local:7000`
   (stripping OAuth/API keys; fail-closed 403 outside preview).
   `google-executor-py` runs a pure-Python native Gemini `/v1beta/models/*`
   runner under Restricted PSS without the `agy` binary (`#5795`). `dapr-mastra`,
   `dapr-agent-py`, `cua-agent-py`, and `browser-use-agent` also route natively
   over `preview-runtime-egress:7000` (`#5793`/`#5794`/`#5795`).
-- **Preview workspace cutover (`#5794`):** when
-  `PREVIEW_HOST_RUNTIMES_DISABLED=true`, workspace-needing `dapr-mastra` ->
-  `dapr-mastra-local` (`executionClass: "dapr-agent-py-local"`) and
-  `dapr-agent-py` -> `dapr-agent-py-local` execute tools in a preview-local
-  `sandbox-executor` pod while brain-only sessions (`builtinTools: []`, no
-  repo/sandbox/skill/attachment/checkpoint workspace) remain zero-pod.
+- **Brain-only sessions in previews:** when `PREVIEW_HOST_RUNTIMES_DISABLED=true`,
+  brain-only `dapr-mastra` and `dapr-agent-py` sessions (`builtinTools: []`, no
+  repo/sandbox/skill/attachment/checkpoint workspace) remain zero-pod/zero-actor
+  directly on their harnesses (`dapr-mastra-local`, `dapr-agent-py-local`, and
+  `sandbox-executor` are retired `#6218`).
 
-Official CLI pods, OAuth files, native hooks, transcripts, and MCP sessions stay
-on physical dev. Persistent sessions edit the host checkout and invoke
-`wfb-development apply`, `observe`, or `verify`. Submission and cleanup remain
-parent DevelopmentRun commands.
-
-### CLI execution mode: headless print turns
-
-CLI builders run in `native-tui` (Herdr PTY, preview-local baseline for
-`claude-code-cli` and `codex-cli`) or `headless-print` (per-turn structured
-stdio subprocess — default and only supported mode for `agy-cli`; opt-in on
-physical dev via `CLI_AGENT_{CLAUDE,CODEX}_HEADLESS=1`). Read live host and
-preview ConfigMaps (`preview-runtime-config-policy.json`) before asserting a
-mode; see [DevelopmentRun contract](references/development-run-contract.md) for
-stdio protocols, curated env forwarding, `SessionEnd` suppression, and Codex
-hook-trust invariants.
+Executor pods, OAuth files, transcripts, and MCP sessions stay on physical dev.
+Persistent builder sessions edit the host checkout and invoke `wfb-development
+apply`, `observe`, or `verify`. Submission and cleanup remain parent
+DevelopmentRun commands. (`services/cli-agent-py` interactive-CLI builders
+`claude-code-cli`, `codex-cli`, and `agy-cli` are retired `#6235`.)
 
 For `system-live`, watch mode covers the primary checkout plus every imported
 ChangeSet repository under `/sandbox/work/repositories` and coalesces one burst
@@ -465,6 +467,9 @@ fresh generation, user-path proof, evidence proof, and teardown proof.
 
 ## Skill Boundaries
 
+- Use `agent-substrate` for Agent Substrate `v1.1.0` gVisor agent hands,
+  Golden Repo Tags, native checkpoints, and `CronJob/substrate-gc` (distinct
+  from preview vClusters and MinIO overlays).
 - Use `workflow-builder` for ordinary dynamic-script workflows, sessions,
   traces, and evidence outside preview lifecycle.
 - Use `gitops` after DevelopmentRun delivery for builds, pins, promotion, ArgoCD,

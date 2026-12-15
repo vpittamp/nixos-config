@@ -92,19 +92,25 @@ attempt. Do not switch an existing durable history by changing a default or
 treat a pod label as runtime identity.
 
 The build phase owns a PreviewEnvironment and canonical DevelopmentRun.
-Pod-local executor builders calling `RegressionProof` execute regression suites
-through a companion OpenShell Hand (`#5601`). Read the build's exact generation
-and readiness on the lifecycle authority before calling a pending attempt
-stalled. Capacity admission, preview boot, application sync, auth/exposure and
-execution progress are different waits. A successful launch request or Ready
-pod does not prove all of them. Follow the current owner reason and server
-refresh interval; do not launch another build while this one waits.
+Independent reviews (including Opus 5.5 reviews) run natively on standing Tier A
+**`claude-executor-harness` (`2/2` HA + PDB)** paired with **Agent Substrate
+`v1.1.0` gVisor Actor Hands** (`shared-harness-substrate`, `#6222`/`#6239`)
+using **Golden Repo Tag CoW boot (`~8.65s`)** + incremental `git fetch`
+preserving `node_modules`/`.svelte-kit` (`#6234`/`#6236`). Dapr workflow review
+control inputs compact `reviewCoverageManifest` and `reviewHostDelivery`
+(`#6241`) to stay well within Dapr gRPC payload limits. Read the build's exact
+generation and readiness on the lifecycle authority before calling a pending
+attempt stalled. Capacity admission, preview boot, application sync,
+auth/exposure and execution progress are different waits. A successful launch
+request or Ready pod does not prove all of them. Follow the current owner reason
+and server refresh interval; do not launch another build while this one waits.
 
-During review completion, while Tier B review sandbox cleanup stamps, the card
-projects as `"Waiting: cleanup"` (`convergence-wait`, `#5636`) — not a failed
-run or human gate. On dev, `WORKFLOW_WORKSPACE_LEASE_SECONDS=900` (15m,
-`stacks#19206`) caps idle OpenShell review-sandbox retention so completed or
-superseded reviews release worker memory promptly.
+During review completion, while review hand cleanup stamps, the card projects as
+`"Waiting: cleanup"` (`convergence-wait`, `#5636`) — not a failed run or human
+gate. On dev, `CronJob/substrate-gc` (every 15m -> `POST /api/internal/substrate/gc`,
+`wfb#6242`/`stacks#21931`) reaps orphaned Agent Substrate actors and excess
+snapshot tags fail-closed (OpenShell review sandboxes are retired; use
+`agent-substrate` for Substrate hand/tag forensics).
 
 For browser acceptance, the route and data must belong to the signed-in preview
 workspace. Registered factory-board fixtures exercise only their documented
@@ -190,13 +196,14 @@ Done and session-terminated projections do not prove physical resource absence.
 Confirm current task-owned runtime/hands cleanup with canonical provider or
 complete scoped native metadata. List snapshots must be complete and maintain
 one revision within pagination; combine pre/post CR inventories and validate
-native ownership. Unrelated cluster revision movement between separate complete
-reads is not itself a task resource. Preserve evidence and archives. Standing
-shared harness Deployments — `dapr-mastra-harness`, `dapr-agent-harness`, and
-the Tier A warm shared executor harnesses (`claude-executor-harness`,
-`codex-executor-harness`, `google-executor-harness`) — plus Hub/dev controllers
-are intentional services, not per-run cleanup targets. Use
-`preview-environments` for signed preview teardown and `agent-session-recovery`
+native ownership. revisions to stop changing between separate complete reads is not itself a task
+resource. Preserve evidence and archives. Standing shared harness Deployments —
+`dapr-mastra-harness`, `dapr-agent-harness`, and the Tier A warm shared executor
+harnesses (`claude-executor-harness` `2/2` HA, `codex-executor-harness`,
+`google-executor-harness`) — plus Hub/dev controllers and `ate-system`
+`WorkerPool/gvisor-dev` (`5/5`) are intentional services, not per-run cleanup
+targets. Use `agent-substrate` for Substrate actor/tag cleanup,
+`preview-environments` for signed preview teardown, and `agent-session-recovery`
 for durable run forensics.
 
 ## Evidence and targets

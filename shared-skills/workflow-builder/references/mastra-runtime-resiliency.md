@@ -1,8 +1,9 @@
 # Mastra Runtime Resiliency and Telemetry
 
-Reference contract for the `dapr-mastra` / `dapr-mastra-local` harness runtime
-(`dapr-mastra-harness`, `85s` graceful drain; see also
-`docs/provider-retry-capacity.md`).
+Reference contract for the `dapr-mastra` harness runtime
+(`dapr-mastra-harness`, `85s` graceful drain, `workspaceBackend: "agent-substrate"`;
+`dapr-mastra-local` is retired `#6208`/`#6218`; see also `docs/provider-retry-capacity.md`
+and the `agent-substrate` skill).
 
 ## Model Servability
 
@@ -72,15 +73,16 @@ Transient provider capacity refusals (HTTP `429` and `529`) use a durable
 - Hot-reload drain hardening (`#5784`/`#5770`) prevents drain deadlocks during
   preview source sync and verifies applied generations cleanly on stop/dispatch.
 
-## Preview Workspace Cutover (`#5794`)
+## Preview Workspace Routing (`#5794`, post-Substrate cutover `#6218`)
 
-- Inside previews (`PREVIEW_HOST_RUNTIMES_DISABLED=true`, where host OpenShell
-  does not exist), `src/lib/domain/preview-workspace-runtime.ts` automatically
-  resolves workspace-needing `dapr-mastra` sessions and workflow children to
-  `dapr-mastra-local` (`executionClass: "dapr-agent-py-local"` in
-  `runtime-registry.json`), executing tools on a preview-local `sandbox-executor`
-  pod via `/executor/exec` while keeping the same `dapr-mastra-harness` brain.
-- Brain-only sessions (`builtinTools: []` with no repositories, development
+- `dapr-mastra-local`, `dapr-agent-py-local`, and the `sandbox-executor` backend
+  are **RETIRED** (`PREVIEW_EXECUTOR_RUNTIME_MAP` is empty in
+  `src/lib/domain/preview-workspace-runtime.ts`).
+- On `dev`, `dapr-mastra` executes tools inside per-session gVisor Agent
+  Substrate actor microVMs (`ate-system`, `agent-substrate`) over SPIFFE mTLS
+  via `atenet-router:443`.
+- Inside previews (`PREVIEW_HOST_RUNTIMES_DISABLED=true`), brain-only
+  `dapr-mastra` sessions (`builtinTools: []` with no repositories, development
   workspace, factory repo context, sandbox/workspaceRef, enabled skills, context
-  attachments, or checkpoint restore) remain zero-pod on `dapr-mastra`. Outside
-  previews, runtime routing is unchanged.
+  attachments, or checkpoint restore) remain zero-pod / zero-actor directly on
+  `dapr-mastra-harness`.

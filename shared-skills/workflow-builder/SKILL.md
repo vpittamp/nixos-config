@@ -1,6 +1,6 @@
 ---
 name: workflow-builder
-description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (per-session-pod, harness), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, action catalog, MCP connections, goals, artifacts, lifecycle stop/purge, and failed executions. Use runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
+description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, action catalog, MCP connections, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
 ---
 
 # Workflow Builder
@@ -20,13 +20,19 @@ interactive drafts and Agent Lab remains `dapr-mastra` (replicated
 `dapr-mastra-harness` brain), while SDLC factory and DevelopmentRun defaults
 use the three CNCF Apache-2.0 Dapr durable executor runtimes
 (`claude-executor-py`, `codex-executor-py`, `google-executor-py`, M12 `#5630`);
-explicit Python work also uses `dapr-agent-harness`. Hands are replaceable — an
-OpenShell shared workspace, a credential-free SEA sandbox executor, or a
-pod-local executor sandbox (with Tier A shared harnesses for shell-free turns).
-CLI, CUA, and browser adapters that cannot separate their loop from their tools
-are `per-session-pod` capability exceptions, never a fallback. Standalone Python
-`dapr-agents` applications are a different thing; use `dapr-agents-workflow`
-for those.
+explicit Python work also uses `dapr-agent-harness`. Hands run on **Agent
+Substrate `v1.1.0`** gVisor actor microVMs (`ate-system` `WorkerPool/gvisor-dev`
+`5/5`, reached over SPIFFE mTLS via `atenet-router:443`) for `dapr-mastra`,
+`dapr-agent-py`, and `shared-harness-substrate` executor runs (such as Opus 5.5
+reviews on `claude-executor-harness` `2/2` HA), or pod-local executor sandboxes
+for writable DevelopmentRuns (with shell-free Tier A shared harnesses under
+`runtimeIsolation: "auto"`). CUA and browser adapters that cannot separate their
+loop from their tools are `per-session-pod` capability exceptions, never a
+fallback. OpenShell (`openshell-shared`), `sandbox-executor` (`dapr-agent-py-local`,
+`dapr-mastra-local`), and `services/cli-agent-py` (`claude-code-cli`, `codex-cli`,
+`agy-cli`) are **RETIRED** (tombstoned in `runtime-registry.json`). Use
+`agent-substrate` for gVisor actor/tag/GC operations, and `dapr-agents-workflow`
+for standalone upstream Python `dapr-agents` applications.
 
 Creating a new versioned action from OpenAPI is a separate authoring workflow;
 use `generated-actions`. This skill remains the owner for discovering and
@@ -103,12 +109,14 @@ Kimi K3 unless the test targets provider-specific behavior. The script must
 name that published agent directly; do not restore inline `model`, `effort`,
 `agentType`, aliases, spreads, or computed agent authority.
 
-## Native CLI Runtime Contract
+## Durable Executor Contract
 
-Interactive CLI runtimes execute the official vendor binary through the
-registry-owned adapter. Read `references/native-cli-runtime-contract.md` before
-changing execution modes, OAuth delivery, transcript ingestion, lifecycle
-events, or persistent preview behavior.
+`services/cli-agent-py` (`claude-code-cli`, `codex-cli`, `agy-cli`, `kimi-code-cli`,
+`claude-code-cli-glm`) is **RETIRED** (`#6223`/`#6232`/`#6235`). Use the
+conformance-verified CNCF Apache-2.0 Dapr durable executors
+(`claude-executor-py`, `codex-executor-py`, `google-executor-py`); read
+`references/native-cli-runtime-contract.md` for auth, `preview_broker`, and
+DevelopmentRun invariants.
 
 ## Host Modes and Where Tools Run
 
@@ -117,70 +125,52 @@ the tools run (`docs/harness-host.md`):
 
 | `hostMode` | Loop runs on | Tools run in | Transport | Credentials |
 | --- | --- | --- | --- | --- |
-| `harness` + `openshell-shared` (`dapr-mastra`, `defaultRuntimeId` for interactive drafts/Agent Lab) | replicated `dapr-mastra-harness` | owner-authenticated per-run OpenShell workspace (in previews, brain-only sessions stay zero-pod) | Dapr invoke to the Mastra harness | provider/platform credentials stay with the harness; previews route natively over `preview-runtime-egress:7000` (`#5794`); hands receive no platform credentials |
-| `harness` + `sandbox-executor` (`dapr-mastra-local`, explicit or auto preview workspace cutover `#5794`) | Mastra harness | scoped `sandbox-executor` (`executionClass: "dapr-agent-py-local"`) | Dapr invoke plus owner-scoped executor transport | executor holds only its execution credential; preview harness uses `preview-runtime-egress:7000` |
-| `per-session-pod` / Tier A warm harness / Tier B `team` (`claude-executor-py`, `codex-executor-py`, `google-executor-py`) | per-session or team `agent-host-<gen>` Sandbox pod, or Tier A `*-executor-harness` Deployment (0-Sandbox when shell-free under `runtimeIsolation: "auto"`) | pod-local workspace (or MCP/browser tools only on Tier A; companion OpenShell Hand for `RegressionProof`) | pod IP `:8002` for `agent-session-*` pods; Dapr invoke (`sharedHarnessAppIdConfigKey`) for Tier A harnesses | physical dev: default `authMode: "user_subscription"` via `cliAuth` (Tier A uses ephemeral `executor-auth` broker) or opt-in `"api_key"`; preview: auto-defaults to zero-credential `authMode: "preview_broker"` (`preview-broker-inert` -> `preview-runtime-egress:7000`, `#5781`/`#5792`) |
-| `per-session-pod` (CLI, browser, and `cua-*` adapters) | the `agent-host-<gen>` Sandbox pod | the same pod | dedicated `agent-session-*` app-id reached by pod IP on port 8002 | loop and tools share pod secrets (`cua-agent-py` & `browser-use-agent` route over `preview-runtime-egress:7000` in previews, `#5793`/`#5795`) |
-| `harness` + `openshell-shared` (`dapr-agent-py`, explicitly selectable; legacy default) | static-app-id `dapr-agent-harness` Deployment (2 replicas, PDB) | per-run OpenShell workspace (`childInput.sandboxName`; NO per-session host; in previews, brain-only stays zero-pod) | Dapr invoke to the harness | OpenShell receives no platform credentials; previews route natively over `preview-runtime-egress:7000` (`#5793`) |
-| `harness` + `sandbox-executor` (`dapr-agent-py-local`, explicit or auto preview workspace cutover `#5794`) | the same harness Deployment | per-session pod as `sandbox-executor` via `POST /executor/exec` | Dapr invoke to harness; harness -> executor with executor token | executor pod: no daprd, no provider keys, no `DATABASE_URL`, no `INTERNAL_API_TOKEN`; only per-session `SANDBOX_EXECUTOR_TOKEN` from Secret `agent-host-cred-<gen>` |
+| `harness` + `agent-substrate` (`dapr-mastra`, `defaultRuntimeId` for interactive drafts/Agent Lab) | replicated `dapr-mastra-harness` (`85s` drain) | per-session gVisor Agent Substrate actor microVM (`ate-system` `WorkerPool/gvisor-dev`; brain-only sessions stay zero-actor) | Dapr invoke to harness; SPIFFE mTLS via `atenet-router:443` | provider/platform keys stay with harness; zero-secret GitHub egress via `atenet-egress` `wfb` `:50051` mTLS `FetchSecret`; previews route over `preview-runtime-egress:7000` (`#5794`) |
+| `harness` + `agent-substrate` (`dapr-agent-py`, `legacyDefaultRuntimeId`) | static-app-id `dapr-agent-harness` Deployment (2 replicas, PDB) | per-session gVisor Agent Substrate actor microVM (Golden Repo Tag CoW `~8.65s` boot) | Dapr invoke to harness; SPIFFE mTLS via `atenet-router:443` | actors hold zero platform/provider keys; GitHub egress via `atenet-egress` `wfb` `:50051`; previews route over `preview-runtime-egress:7000` (`#5793`) |
+| `per-session-pod` / Tier A harness / `shared-harness-substrate` / Tier B `team` (`{claude,codex,google}-executor-py`) | Tier A `*-executor-harness` (`claude-executor-harness` `2/2` HA + PDB), or per-session/team `agent-host-<gen>` Sandbox pod | gVisor Substrate Actor Hand (`shared-harness-substrate`, e.g., Opus 5.5 reviews), MCP/browser-only (0-Sandbox Tier A `runtimeIsolation: "auto"`), or pod-local workspace (DevelopmentRuns) | Dapr invoke (`sharedHarnessAppIdConfigKey`) for Tier A; SPIFFE mTLS via `atenet-router:443` for Substrate Hands; pod IP `:8002` for `agent-session-*` | dev: default `authMode: "user_subscription"` via `cliAuth` (Tier A uses ephemeral `executor-auth` broker) or `"api_key"`; preview: auto-defaults to zero-credential `"preview_broker"` (`preview-runtime-egress:7000`, `#5781`/`#5792`) |
+| `per-session-pod` (`cua-agent-py`, `cua-browser-agent-py`, `browser-use-agent`) | `agent-host-<gen>` Sandbox pod | same pod | dedicated `agent-session-*` app-id by pod IP `:8002` | loop and tools share pod secrets (`cua-agent-py` & `browser-use-agent` route over `preview-runtime-egress:7000` in previews, `#5793`/`#5795`) |
 
-### Durable Executor Runtimes & Preview Egress / Workspace Cutover
+### Durable Executor Runtimes & Substrate Integration
 
 Built on CNCF Apache-2.0 `dapr-agents==1.1.1` (`AgentExecutorBase`) +
 `dapr[workflow]==1.19.0` + shared `services/shared/executor_host/`:
 
-- **Auth & preview egress:** physical dev defaults to `authMode:
-  "user_subscription"` (`cliAuth`, API keys stripped) with explicit opt-in
-  `"api_key"`. Inside previews (`PREVIEW_RUNTIME_EGRESS_URL`), headless durable
-  executors (`claude-executor-py`, `codex-executor-py`, `google-executor-py` —
-  never `interactiveTerminal` CLIs) auto-default omitted/`user_subscription` to
+- **Auth & preview egress:** dev defaults to `authMode: "user_subscription"`
+  (`cliAuth`, API keys stripped) with opt-in `"api_key"`. Inside previews
+  (`PREVIEW_RUNTIME_EGRESS_URL`), durable executors auto-default to
   **`authMode: "preview_broker"`** (`#5781`/`#5792`/`#5795`): inert
-  `preview-broker-inert` key routed to multi-protocol
-  `http://preview-runtime-egress.workflow-builder.svc.cluster.local:7000`
-  (`/v1/{chat/completions,messages,responses}`, `/v1beta/models/*`), OAuth/API
-  keys stripped, fail-closed 403 outside previews. `google-executor-py` runs a
-  pure-Python native Gemini runner under Restricted PSS without `agy` (`#5795`).
-- **Placement tiers & preview workspace cutover:** Tier A warm harnesses
-  (`*-executor-harness` via `sharedHarnessAppIdConfigKey`, 0-Sandbox under
-  `runtimeIsolation: "auto"`, ephemeral `/api/internal/sessions/{id}/executor-auth`,
-  16 MiB gRPC `stacks#19205`); Tier B `podSharing: "team"`; writable runs use
-  per-session `*-executor-py-sandbox`. Inside previews
-  (`PREVIEW_HOST_RUNTIMES_DISABLED=true`, `src/lib/domain/preview-workspace-runtime.ts`,
-  `#5794`), workspace-needing `dapr-mastra` -> `dapr-mastra-local` and
-  `dapr-agent-py` -> `dapr-agent-py-local` cut over onto `sandbox-executor`
-  while brain-only sessions (`builtinTools: []`, no repo/sandbox/skill/attachment/checkpoint
-  workspace) stay zero-pod.
-- **Durable continuity & guardrails:** owner-scoped `DaprSessionStore`
-  (`agent_py_state`) persists native state via atomic A/B slot swap (`#5633`)
-  with 14-day sliding TTL (`EXECUTOR_TRANSCRIPT_TTL_SECONDS`, default
-  `1_209_600`s, `0` disables, `#5637`), interactive `continue_as_new()`
-  rollover (`#5634`), second-strike approval termination (`max_approval_rounds`,
-  `terminationReason: "approval_round_limit"`, `#5637`), S3 code checkpoints on
-  turn/finalize (`#5608`), and allowlisted `Skill` tool on Claude/Codex
-  (`#5627`/`#5631`).
-
-- The `shared-pool` host mode, `agent-runtime-pool-*` workloads, the standing
-  `dapr-agent-py` Deployment, and the `dapr-agent-py-harness` alias are RETIRED
-  (wfb #1970): state naming them is rejected, never adapted.
-- Transport rule (`src/lib/server/application/session-host-transport.ts`): only
-  a dedicated `agent-session-*` app-id is reached by pod IP; harness hosts go
-  through Dapr invoke. SEA takes `hostRole: agent-loop |
-  sandbox-executor`.
-- The harness resolves the executor token from SEA
-  `GET /api/v1/agent-workflow-hosts/{gen}/executor-credential`;
-  `childInput.sandboxHost` carries the non-secret executor descriptor only.
-- `call_llm` spans attribute to the harness, tool spans to the executor sandbox.
-  `/executor/healthz` reports `workspaceRoot`/`workspaceReady`; the BFF
-  readiness probe gates on `ok`.
-- Resilience proven live (executor pod and harness replica each deleted
-  mid-turn; same execution finishes): `agent-session-recovery`.
+  `preview-broker-inert` -> `http://preview-runtime-egress.workflow-builder.svc.cluster.local:7000`
+  (fail-closed 403 outside previews); `google-executor-py` runs a pure-Python
+  Gemini runner under Restricted PSS without `agy`.
+- **Placement tiers & Substrate Hands:** Tier A `*-executor-harness`
+  (`claude-executor-harness` `2/2` HA + PDB, 16 MiB gRPC `stacks#19205`,
+  ephemeral `executor-auth`) serves 0-Sandbox shell-free turns and
+  `shared-harness-substrate` sessions paired with gVisor Agent Substrate Actor
+  Hands (`#6222`/`#6239`); Tier B `podSharing: "team"`/`"execution"` co-locates
+  teammates; writable DevelopmentRuns use per-session `*-executor-py-sandbox`.
+  Brain-only preview `dapr-mastra`/`dapr-agent-py` sessions stay zero-pod.
+- **Continuity & guardrails:** `DaprSessionStore` (`agent_py_state`, atomic A/B
+  slot swap `#5633`, 14-day TTL `EXECUTOR_TRANSCRIPT_TTL_SECONDS`, `#5637`),
+  `continue_as_new()` rollover (`#5634`), second-strike `max_approval_rounds`
+  (`#5637`), native Substrate checkpoints (`SyncSuspendActor` + `CreateTag`,
+  `#6225`/`#6229`/`#6237`) or S3 checkpoints (`#5608`), and allowlisted `Skill`.
+- **Retired (never restore or adapt):** `openshell`, `openshell-agent-runtime`,
+  `openshell-shared`, `sandbox-executor` (`dapr-agent-py-local`,
+  `dapr-mastra-local`, `#6208`/`#6218`), `cli-agent-py` (`claude-code-cli`,
+  `codex-cli`, `agy-cli`, `#6223`/`#6235`), `shared-pool`,
+  `agent-runtime-pool-*`, and `dapr-agent-py-harness` (`#1970`).
+- **Transport & tracing (`session-host-transport.ts`):** dedicated
+  `agent-session-*` pods use pod IP `:8002`; harnesses use Dapr invoke;
+  Substrate hands use SPIFFE mTLS via `atenet-router:443`. `call_llm` spans
+  attribute to the harness; tool spans stitch across 8 services (`ate-api-server`,
+  `atenet-router`, `atenet-egress`, `atelet` Unix-socket OTLP relay `#4364`,
+  `sandbox_executor`, `#6224`). Use `agent-substrate` for Golden Repo Tags
+  (`#6234`), `RESOURCE_EXHAUSTED` backoff (`#6240`), and `CronJob/substrate-gc`
+  (`#6242`), and `agent-session-recovery` for post-loss forensics.
 - `dapr-mastra` newly served models (`zai/glm-5.4`, `openai/gpt-6.2-sol`,
   `googleai/gemini-4-neon`, `anthropic/claude-haiku-5-5`) are declared via
-  `capabilities.modelServability`. For Mastra concurrency limiting, durable
-  429/529 retry backoff, `agent.llm_usage` fields, delta-span suppression,
-  workspace size errors, native multi-protocol preview egress (`#5794`), and
-  preview workspace cutover, read
-  [Mastra runtime resiliency](references/mastra-runtime-resiliency.md).
+  `capabilities.modelServability`; read [Mastra runtime resiliency](references/mastra-runtime-resiliency.md)
+  for concurrency limiting, 429/529 backoff, usage hygiene, and preview egress.
 
 ## Error feedback and evidence size
 
@@ -230,13 +220,14 @@ evidence through the existing archive contract without printing credentials.
 - `agentConfig.runtimeImageRef` exists for testing an UNRELEASED runtime image
   on dev: a digest-pinned `ghcr.io/pittampalliorg/<repo>@sha256:<64 hex>` in the
   runtime's own registry `imageRepository` family, replacing the image of THIS
-  agent's per-session sandbox/executor pod only — never a shared Deployment, and
-  refused outright by runtimes that build no per-session host (the canonical
-  `dapr-agent-py` among them, `imageRepository: null`). Two invariants an author
-  must not violate: it is honoured only with `allowUnverifiedRuntime` on the same
-  agent (else 409), and it is never valid on a published evaluation subject (422
-  `subject_runtime_image_override` at publish, refused again at campaign launch).
-  Shape, per-runtime support, and the proof recipe: `runtime-conformance`.
+  agent's per-session host only (its Agent Substrate actor image for
+  `dapr-mastra`/`dapr-agent-py` in `dapr-agent-py-sandbox`, or its per-session
+  sandbox pod for `*-executor-py`/`cua-*`) — never a shared harness Deployment.
+  Two invariants an author must not violate: it is honoured only with
+  `allowUnverifiedRuntime` on the same agent (else 409), and it is never valid
+  on a published evaluation subject (422 `subject_runtime_image_override` at
+  publish, refused again at campaign launch). Shape, per-runtime support, and
+  the proof recipe: `runtime-conformance`.
 - Both conformance lanes, the results file (the authority for which runtimes are
   verified), and the GENERATED `## Current runtimes` table in
   `docs/durable-session-runtime-contract.md` are owned by `runtime-conformance`;
@@ -252,6 +243,7 @@ evidence through the existing archive contract without printing credentials.
 | Connect an external MCP client   | `docs/workflow-mcp-server.md`                                                          |
 | Attach tools to spawned agents   | `docs/mcp-agent-workflows.md`, MCP resolution code, and piece-runtime manifests        |
 | Select or swap an agent runtime  | `docs/durable-session-runtime-contract.md` and `services/shared/runtime-registry.json` |
+| Operate Agent Substrate hands/tags/GC | Use `agent-substrate` (`ate-system`, `WorkerPool/gvisor-dev`, Golden Repo Tags, `CronJob/substrate-gc`) |
 | Verify or admit a runtime        | Use `runtime-conformance`; `conformanceVerified` needs static=PASS and live=PASS |
 | Recover a run after a pod/orchestrator loss or do run forensics | Use `agent-session-recovery` |
 | Stop, terminate, purge, or reset | `docs/workflow-lifecycle-termination.md` and `src/lib/server/lifecycle/`               |
@@ -281,9 +273,10 @@ evidence through the existing archive contract without printing credentials.
   metadata is not image input.
 - Runtime identity and capabilities come from the runtime registry and resolved
   saved-agent configuration, not a pod label or sandbox template name.
-- Credential boundary: executor pods never hold provider keys, `DATABASE_URL`,
-  or `INTERNAL_API_TOKEN`; the executor token reaches the harness only through
-  SEA `executor-credential`, and `childInput` never carries it.
+- Credential boundary: Agent Substrate actor microVMs never hold provider keys,
+  `DATABASE_URL`, or `INTERNAL_API_TOKEN`; GitHub egress credentials inject at
+  `atenet-egress` via `wfb` `:50051` mTLS `FetchSecret`, and harness -> actor
+  calls authenticate over SPIFFE mTLS via `atenet-router:443`.
 - Compaction never rewrites the durable log: it is a projection checkpoint over
   an immutable `entry.messages`; deleting the checkpoint restores the transcript.
 - `/workspaces/<slug>/runs` is the canonical run entry point. A host-owned

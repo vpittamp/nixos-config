@@ -1,6 +1,6 @@
 ---
 name: kubernetes-capacity
-description: "Audit, tune, and prove shared Kubernetes capacity across PreviewEnvironments, interactive agents, warm pools, evaluations, benchmarks, and secure sandboxes. Use for Kueue quota, cohorts, priority, capacity-observer and PSI signals, exact preview plans, physical headroom, session fits, dynamic concurrency, idle-return policy, and Kueue upgrade validation. Use preview-environments for lifecycle actions, evaluations for campaign launches, talos-clusters for node or OS upgrades, and gitops for delivery."
+description: "Audit, tune, and prove shared Kubernetes capacity across PreviewEnvironments, interactive agents, Agent Substrate WorkerPool/gvisor-dev, warm pools, evaluations, benchmarks, and secure sandboxes. Use for Kueue quota, cohorts, priority, dev platformBaseline/budget accounting, capacity-observer and PSI signals, exact preview plans, physical headroom, session fits, WorkerPool RESOURCE_EXHAUSTED backoff, dynamic concurrency, idle-return policy, and Kueue upgrade validation. Use agent-substrate for gVisor actor/GC ops, preview-environments for lifecycle actions, evaluations for campaign launches, talos-clusters for node or OS upgrades, and gitops for delivery."
 ---
 
 # Kubernetes Capacity
@@ -93,9 +93,10 @@ physical-headroom evidence before provisioning.
 `VCLUSTER_PREVIEW_MAX=0` means awake preview concurrency is delegated to exact
 plans and capacity signals. The separate total-object cap remains lifecycle
 protection. Do not reintroduce a fixed count gate or raise one ceiling while
-ignoring the others. On the current `preview-environments` `60Gi` ClusterQueue,
-practical memory fit differs sharply by service selection: roughly **~7**
-single-receiver factory previews fit simultaneously, versus **at most 2** full
+ignoring the others. On the current `preview-environments` `64Gi` ClusterQueue
+(`30 CPU / 64Gi / 180Gi / 280 pods`), practical memory fit differs sharply by
+service selection: roughly **6 steady + 1 launching** single-receiver factory
+previews fit nominally without cohort borrowing, versus **at most 2** full
 multi-receiver `app-live` previews (~22.8–27.9 GiB each). Always compute fit
 from the exact compiled Workload requests rather than assuming a uniform
 per-preview size.
@@ -156,54 +157,64 @@ reserve exists to protect. If warm previews are missing when users want them,
 fix the binding dimension — right-size preview plans, return idle previews, or
 adjust quota within physical limits — and only then revisit the size.
 
-## Agent Host Shapes
+## Agent Host Shapes & Agent Substrate Capacity
 
 Session capacity depends on the registry `hostMode` and workspace backend, not
-on one pod shape. Read `services/shared/runtime-registry.json` for the live set:
+on one pod shape. Read `services/shared/runtime-registry.json` and
+`packages/components/workloads/kueue-capacity/manifests/kueue-capacity-profiles.yaml`
+for the live set:
 
-- `hostMode: harness` with workspace `openshell-shared` (`dapr-mastra`, default
-  for new work): the LLM loop runs on the replicated `dapr-mastra-harness`
-  Deployment (`85s` graceful drain) and tools run in a shared OpenShell
-  workspace. There is no per-session executor pod, so per-session Kubernetes
-  cost is the workspace, not an agent-loop pod.
-- `hostMode: harness` with workspace `sandbox-executor` (`dapr-mastra-local`):
-  loop on `dapr-mastra-harness`, tools in a per-session `dapr-agent-py-sandbox`
-  executor pod carrying no daprd sidecar.
-- `hostMode: harness` with workspace `openshell-shared` (`dapr-agent-py`): the
-  LLM loop runs on the replicated `dapr-agent-harness` Deployment and tools run
-  in a shared OpenShell workspace. There is no per-session executor pod, so the
-  per-session Kubernetes cost is the workspace, not an agent-loop pod.
-- `hostMode: harness` with workspace `sandbox-executor` (`dapr-agent-py-local`):
-  loop on `dapr-agent-harness`, tools in a per-session `dapr-agent-py-sandbox`
-  executor pod carrying no daprd sidecar, so it is lighter than an agent-loop
-  pod.
+- **`dev` Kueue profile accounting (post-OpenShell retirement):**
+  - `ClusterQueue/interactive-workspace` is **RETIRED** (along with `openshell`
+    and `openshell-agent-runtime`). Do not reference or recreate it.
+  - `WorkerPool/gvisor-dev` (`ate-system`) runs **`5/5`** warm gVisor workers
+    (`2 CPU / 4Gi` requests, `6 CPU / 16Gi` limits each) outside Kueue, and
+    `claude-executor-harness` runs **`2/2` HA** (+ PDB). Both are accounted in
+    `dev` **`platformBaseline: 28.9 CPU / 72Gi / 22Gi ephemeral / 281 pods`**,
+    yielding Kueue **`budget: 54.9 CPU / 89Gi / 1419Gi ephemeral / 799 pods`**
+    (against `allocatable: 91.8 CPU / 173Gi` minus `criticalReserve: 8 CPU / 12Gi`).
+  - `interactive-agent` fixed floor: `5 CPU / 12Gi / 60Gi / 12 pods` (never lent).
+  - **WorkerPool saturation (`RESOURCE_EXHAUSTED`, `wfb#6240`):** when all `5/5`
+    `WorkerPool/gvisor-dev` workers are saturated, `ate-api-server` returns gRPC
+    code `8` (`RESOURCE_EXHAUSTED`). `GrpcSubstrateControlClient` backs off
+    exponentially up to `SUBSTRATE_WORKERPOOL_BACKOFF_MAX_WAIT_MS` (`0..120_000`
+    ms, emitting `substrate.workerpool.saturation_retry` OTel span events) before
+    raising `SubstrateWorkerPoolSaturationError`. Check `kubectl-ate` actor count
+    and `CronJob/substrate-gc` (`agent-substrate` skill) before raising replicas;
+    any `WorkerPool/gvisor-dev` replica change must update `platformBaseline`.
+- `hostMode: harness` with `workspaceBackend: agent-substrate` (`dapr-mastra`
+  default for new work; `dapr-agent-py` legacy default): LLM loops run on the
+  replicated `dapr-mastra-harness` (`85s` drain) / `dapr-agent-harness`
+  Deployments, and tools run in per-session gVisor Agent Substrate actor microVMs
+  on `WorkerPool/gvisor-dev` (no per-session Kueue pod).
 - Durable executor runtimes (`claude-executor-py`, `codex-executor-py`,
   `google-executor-py`) span three placement tiers:
-  - **Tier A warm shared harnesses** (`claude-executor-harness`,
+  - **Tier A warm shared harnesses** (`claude-executor-harness` `2/2` HA + PDB,
     `codex-executor-harness`, `google-executor-harness`, 16 MiB gRPC limits
-    `stacks#19205`): 0-Sandbox dispatch for shell-free sessions (e.g., review
-    stages, browser critics, baseline capture) under `runtimeIsolation: "auto"`
-    (`wfb#5612`); zero per-session Kueue Sandbox pod is created.
-  - **Tier B team pod sharing** (`podSharing: "team"`): co-locates same-runtime
-    teammates onto one Kueue-admitted `*-executor-py-sandbox` Sandbox pod
-    instead of one pod per teammate.
+    `stacks#19205`): 0-Sandbox dispatch for shell-free sessions (`runtimeIsolation:
+    "auto"`, `wfb#5612`) AND `shared-harness-substrate` sessions paired with a
+    gVisor Agent Substrate Actor Hand (e.g., Opus 5.5 reviews); zero per-session
+    Kueue Sandbox pod is created.
+  - **Tier B team/execution pod sharing** (`podSharing: "team"` / `"execution"`):
+    co-locates same-runtime teammates onto one Kueue-admitted `*-executor-py-sandbox`
+    Sandbox pod instead of one pod per teammate.
   - **Dedicated per-session pod** (`hostMode: per-session-pod`, writable builds
     and default isolation): one Kueue-admitted `*-executor-py-sandbox` Sandbox
-    pod per session (plus a companion OpenShell Hand when invoking
-    `RegressionProof`, `wfb#5601`).
-- `hostMode: per-session-pod` (CLI, CUA, and browser descriptors): loop and
-  tools share one Kueue-admitted Sandbox pod. This is a declared capability
-  exception, not a fallback, so harness pressure never reroutes work here.
+    pod per session.
+- `hostMode: per-session-pod` (`cua-agent-py`, `cua-browser-agent-py`,
+  `browser-use-agent`): loop and tools share one Kueue-admitted Sandbox pod.
+  This is a declared capability exception, not a fallback, so harness pressure
+  never reroutes work here.
 
-The retired `shared-pool` host mode and `agent-runtime-pool-*` workloads must
-not reappear in a capacity plan or a rendered manifest. On dev,
-`WORKFLOW_WORKSPACE_LEASE_SECONDS=900` (15m, `stacks#19206`) caps idle
-OpenShell review-sandbox retention so completed or superseded reviews release
-worker memory promptly instead of holding 8 GiB sandboxes for the 2h default.
+Retired host modes, queues, and runtimes (`ClusterQueue/interactive-workspace`,
+`openshell-shared`, `sandbox-executor` / `dapr-mastra-local` /
+`dapr-agent-py-local`, `cli-agent-py` / `claude-code-cli` / `codex-cli` /
+`agy-cli`, `shared-pool`, `agent-runtime-pool-*`) must not reappear in a
+capacity plan or rendered manifest.
 
 The `dapr-mastra` pin feeds `dapr-mastra-harness` (`85s` drain) separately from
-`dapr-agent-py-sandbox` (which feeds `dapr-agent-harness` and the BFF executor
-image `AGENT_RUNTIME_DEFAULT_IMAGE`) and from the three
+`dapr-agent-py-sandbox` (which feeds `dapr-agent-harness` and the BFF Substrate
+actor image `AGENT_RUNTIME_DEFAULT_IMAGE`) and from the three
 `{claude,codex,google}-executor-py-sandbox` pins (which feed the Tier A
 `{claude,codex,google}-executor-harness` Deployments and the BFF per-session /
 team executor defaults). Before a live capacity proof, wait for `rollout status`
@@ -285,6 +296,8 @@ Then prove the live path:
 
 ## Skill Boundaries And Safety
 
+- Use `agent-substrate` for `WorkerPool/gvisor-dev`, Golden Repo Tags, and
+  `CronJob/substrate-gc` actor/snapshot cleanup.
 - Use `preview-environments` for launch, sleep, wake, DevelopmentRun, and signed
   teardown actions.
 - Use `evaluations` for benchmark/evaluation campaign shape and launch.

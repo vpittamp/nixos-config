@@ -112,15 +112,15 @@ observation boundary. Terminal video flush and package sealing (`run-archive`
 Post-M12 (`#5630`), new DevelopmentRuns default to `codex-executor-py`
 (`claude-executor-py` and `google-executor-py` are also first-class durable
 executor builder profiles). Per-session executor pods supervise
-`wfb-development watch` in their FastAPI lifespan (`#5598`), capture durable S3
-code checkpoints on turn/finalize (`#5608`), and invoke `RegressionProof`
-through a companion OpenShell Hand (`#5601`). Inside a PreviewEnvironment
-(`PREVIEW_RUNTIME_EGRESS_URL`), those headless durable executors automatically
-default omitted or `"user_subscription"` `authMode` to `"preview_broker"`
-(inert key `preview-broker-inert` over multi-protocol `preview-runtime-egress:7000`,
-with `google-executor-py` running a pure-Python native Gemini runner under
-Restricted PSS without spawning `agy`, `#5781`/`#5792`/`#5795`); physical-dev
-host builders keep `cliAuth` OAuth.
+`wfb-development watch` in their FastAPI lifespan (`#5598`) and capture durable
+S3 code checkpoints on turn/finalize (`#5608`). Isolated host hands run on Agent
+Substrate `v1.1.0` gVisor actors (`agent-substrate`; OpenShell is retired).
+Inside a PreviewEnvironment (`PREVIEW_RUNTIME_EGRESS_URL`), those headless
+durable executors automatically default omitted or `"user_subscription"`
+`authMode` to `"preview_broker"` (inert key `preview-broker-inert` over
+multi-protocol `preview-runtime-egress:7000`, with `google-executor-py` running
+a pure-Python native Gemini runner under Restricted PSS without spawning `agy`,
+`#5781`/`#5792`/`#5795`); physical-dev host builders keep `cliAuth` OAuth.
 
 Deterministic intent scoping resolves explicit paths, parameterized routes,
 nearest tests, and repository boundary files (`development-intent-scope/v1`),
@@ -167,51 +167,13 @@ turn. The receipt binds the expected base SHA, restored SHA, immutable target
 scope, checkpoint id, and parent lineage; restore or scope failure rejects the
 fork instead of starting from a clean checkout.
 
-## CLI Execution Mode: Headless Print Turns
+## Retired Interactive CLI Builders
 
-A CLI builder runs in one of two execution modes, and the mode is a runtime
-property — never a caller input:
-
-- `native-tui`: the CLI runs as a herdr pane and prompts are injected into its
-  pty. This remains the preview-local baseline for `claude-code-cli` and
-  `codex-cli` when no headless gate is delivered (`kimi-code-cli` is retired).
-- `headless-print`: each turn is its own subprocess speaking the CLI's
-  structured stdio protocol (`agy -p --output-format stream-json
-  --conversation`, `claude -p --output-format stream-json --verbose --resume`,
-  `codex exec [resume <id>] --json`). Default and only supported mode for
-  `agy-cli`, whose TUI wedges under pty injection; selected physical-dev
-  runtimes opt in via `CLI_AGENT_{CLAUDE,CODEX}_HEADLESS=1`.
-
-Read the current host and preview ConfigMaps before asserting a mode. The
-physical-dev runtime is the bounded headless testbed for Claude and Codex,
-while the preview-local runtime policy deliberately omits those gates and
-retains native TUI. That difference is classified in
-`preview-runtime-config-policy.json`; do not copy the gates into previews or
-change the classification as incidental drift cleanup.
-
-For the legacy `interactive-cli` adapters, print mode is the structured-transport
-equivalent (`google-executor-py` uses Antigravity/Gemini ACP natively, while
-`claude-executor-py` and `codex-executor-py` use their respective durable SDK/RPC
-executors). Subscription auth is unaffected — headless inherits the same OAuth
-token env the pane uses.
-
-Headless invariants (each traces to a live dev failure):
-
-- The `wfb-development` CLI resolves identity from the process environment. A
-  headless turn is a direct subprocess with an EXPLICIT env, so the runtime
-  widens the curated pane env with `DAPR_AGENT_SESSION_ID`,
-  `DAPR_AGENT_SESSION_HOST_INSTANCE_ID`, `WORKFLOW_BUILDER_URL`, and
-  `INTERNAL_API_TOKEN` — and nothing else. Provider API keys never cross.
-  Without this every stage transition fails
-  `interactive session identity is unavailable` while transport looks healthy.
-- A headless turn ENDS its subprocess, so a per-turn CLI hook is a turn edge,
-  not a session edge. `SessionEnd` is suppressed while a headless runner is
-  active; otherwise the durable session dies after turn one.
-- Turn continuity is the CLI's own resume handle (conversation / session /
-  thread id) captured from the first turn's events. Resume argv is NOT the
-  fresh argv: `codex exec resume` accepts only bare flags (`--cd`/`--model`/
-  `-c` are a usage error).
-- Tool governance still runs through the wfb hook relay. For codex that
-  requires `--dangerously-bypass-hook-trust` in the rebuilt `exec` argv;
-  without it codex runs with NO hooks and emits no tool events at all while
-  still reporting successful turns.
+`services/cli-agent-py` (`claude-code-cli`, `codex-cli`, `agy-cli`, plus
+earlier `kimi-code-cli` and `claude-code-cli-glm`) is **RETIRED**
+(`#6223`/`#6232`/`#6235`). Use the conformance-verified durable executors
+(`codex-executor-py`, `claude-executor-py`, `google-executor-py`) instead; they
+keep the `wfb-development` identity env contract (`DAPR_AGENT_SESSION_ID`,
+`DAPR_AGENT_SESSION_HOST_INSTANCE_ID`, `WORKFLOW_BUILDER_URL`,
+`INTERNAL_API_TOKEN`) without provider API keys crossing into untrusted
+subprocesses.
