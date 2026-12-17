@@ -59,7 +59,6 @@ let
     lockSession = profileBin "lock-session";
     brightnessKey = profileBin "quickshell-brightness-key";
     restartShell = profileBin "quickshell-runtime-shell-restart";
-    toggleDockMode = profileBin "toggle-panel-dock-mode";
     toggleNotifications = profileBin "toggle-runtime-notifications";
     toggleDnd = profileBin "toggle-runtime-notification-dnd";
     clearNotifications = profileBin "clear-runtime-notifications";

@@ -287,7 +287,6 @@ ShellRoot {
     property string panelOutputName: ""
     property string panelSection: "runtime"
     property string runtimePanelExpandedSection: "sessions"
-    property bool dockedMode: true
     property bool powerMenuVisible: false
     property bool castPopupVisible: false
     property bool agentsPopupVisible: false
@@ -2217,16 +2216,10 @@ ShellRoot {
         return notificationToastOuterMargin();
     }
 
-    function notificationToastRightInset(outputName) {
-        let inset = notificationToastOuterMargin();
-        // Only an overlay-mode panel needs dodging manually: a docked panel
-        // reserves an exclusive zone that already pushes the toast window
-        // left of it, so adding panelWidth again doubles the offset (the
-        // toast ended up floating mid-screen on the single-output surface).
-        if (panelVisible && !runtimePanel.docked && stringOrEmpty(outputName) === screenOutputName(runtimePanel.panelScreen)) {
-            inset += runtimePanel.implicitWidth + 12;
-        }
-        return inset;
+    function notificationToastRightInset(_outputName) {
+        // The runtime panel always reserves an exclusive zone that pushes the
+        // toast window left of it, so only the standard outer margin is needed.
+        return notificationToastOuterMargin();
     }
 
     function notificationToastWidthForScreen(screen, outputName) {
@@ -2311,34 +2304,6 @@ ShellRoot {
             return primaryScreen;
         }
         return findScreenByOutputName(panelOutputName) || activeScreen;
-    }
-
-    function isChromeApp(appId) {
-        const id = stringOrEmpty(appId).toLowerCase();
-        return id === "google-chrome" || id.startsWith("google-chrome-")
-            || id.startsWith("chrome-") || id.startsWith("webapp-") || id.endsWith("-pwa")
-            || id === "sunshinewebui" || id === "sunshine-web-ui";
-    }
-
-    function panelOverChrome(screen) {
-        if (!screen) return false;
-        const active = ToplevelManager.activeToplevel;
-        if (active && active.activated && active.screens.indexOf(screen) !== -1)
-            return isChromeApp(active.appId);
-
-        // A second monitor can have keyboard focus while this one still
-        // displays Chrome. Use the most recently focused client on its
-        // visible workspace, including when the shell starts on another output.
-        const output = arrayOrEmpty(dashboard.outputs).find(o => o.name === screenOutputName(screen));
-        const workspace = arrayOrEmpty(output?.workspaces).find(ws => ws.visible);
-        let last = null;
-        for (const win of arrayOrEmpty(workspace?.windows)) {
-            if (win.hidden) continue;
-            if (win.focused) return isChromeApp(win.app_key || win.app_name);
-            if (!last || Number(win.last_focus_at || 0) > Number(last.last_focus_at || 0))
-                last = win;
-        }
-        return last !== null && isChromeApp(last.app_key || last.app_name);
     }
 
     function dashboardWorkspacesForOutput(outputName) {
@@ -11857,7 +11822,6 @@ function normalizeLauncherMode(mode) {
     }
 
     Windows.RuntimePanelWindow {
-        id: runtimePanel
         shellRoot: shellRootRef
         runtimeConfig: shellConfig
         colors: shellRootRef.colors

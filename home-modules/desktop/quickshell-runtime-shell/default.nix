@@ -3000,11 +3000,6 @@ PY
     exec ${runtimeShellIpcScript}/bin/quickshell-runtime-shell-ipc call shell togglePanel
   '';
 
-  toggleDockScript = pkgs.writeShellScriptBin "toggle-panel-dock-mode" ''
-    set -euo pipefail
-    exec ${runtimeShellIpcScript}/bin/quickshell-runtime-shell-ipc call shell toggleDockMode
-  '';
-
   # Generic surface CLI, the shell-side twin of Omarchy's
   # `omarchy-shell shell summon|hide|toggle <id> <json>`. Every surface the
   # shell owns is addressable by id, so a keybinding, a herdr hook, or a script
@@ -4068,7 +4063,6 @@ in
       quickshellPackage
       pkgs.qt6.qtdeclarative
       togglePanelScript
-      toggleDockScript
       togglePowerMenuScript
       runtimeShellCliScript
       toggleCommandBarScript

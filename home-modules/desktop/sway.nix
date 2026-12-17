@@ -1067,14 +1067,7 @@ in
       # Window rule for floating scratchpad terminal (sizing handled by daemon)
       # Matches by app_id (com.mitchellh.ghostty) AND title "Scratchpad Terminal"
       # Regular Ghostty terminals have different titles (e.g., "Ghostty") and won't match
-      # Feature 125: Size/position now handled by daemon based on dock mode
-      # - Docked mode: sized to fit available space (left of panel)
-      # - Overlay mode: 1100x550 centered on full screen
       for_window [app_id="com.mitchellh.ghostty" title="^Scratchpad Terminal$"] floating enable
-
-      # Feature 125: "📊 Panel" mode REMOVED
-      # Focus mode functionality replaced by dock mode toggle (Mod+Shift+M)
-      # See toggle-panel-dock-mode script for new implementation
     '';
   };
 

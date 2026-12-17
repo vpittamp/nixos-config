@@ -1733,10 +1733,6 @@ Item {
             shellRoot.togglePanelVisibility();
         }
 
-        function toggleDockMode() {
-            shellRoot.dockedMode = !shellRoot.dockedMode;
-        }
-
         function showWindowsTab() {
             shellRoot.showRuntimePanelSection("windows");
         }

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
@@ -31,8 +30,6 @@ PanelWindow {
     property bool panelReady: false
     property bool herdrSpacesExpanded: false
     readonly property var panelScreen: root.panelHostScreen()
-    readonly property bool overChrome: root.panelOverChrome(panelScreen)
-    readonly property bool docked: root.dockedMode && !overChrome
     screen: panelScreen
     visible: root.panelVisible
     color: "transparent"
@@ -58,16 +55,11 @@ PanelWindow {
     anchors.top: true
     anchors.bottom: true
     anchors.right: true
-    exclusiveZone: panelWindow.docked ? implicitWidth : 0
-    // Overlay mode insets the content so the drop shadow has room; without a
-    // mask that transparent band would still swallow clicks meant for the
-    // window underneath (layer-shell input covers the whole surface).
-    mask: Region { item: panelContentRoot }
+    exclusiveZone: implicitWidth
     focusable: false
-    // aboveWindows also writes the Wayland layer. Use a single binding so
-    // switching to overlay cannot send the panel behind the browser.
+    aboveWindows: true
     WlrLayershell.namespace: "i3pm-runtime-panel"
-    WlrLayershell.layer: panelWindow.docked ? WlrLayer.Top : WlrLayer.Overlay
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     function runtimePanelHasSessions() {
@@ -273,18 +265,11 @@ PanelWindow {
     onVisibleChanged: {
         if (visible) {
             refreshRuntimePanelData(false);
-            // Overlay mode slides the content in from the right edge; docked
-            // mode only fades — reserved space must not appear to slide, and
-            // close stays instant (visible hard-toggles the surface away).
-            panelOverlayEnterAnim.stop();
+            // The panel always reserves exclusive space and stays flush to the
+            // right edge: fade in on open and close instantly.
             panelDockedEnterAnim.stop();
-            panelContentSlide.x = 0;
             panelContentRoot.opacity = 1;
-            if (panelWindow.docked) {
-                panelDockedEnterAnim.restart();
-            } else {
-                panelOverlayEnterAnim.restart();
-            }
+            panelDockedEnterAnim.restart();
         }
     }
 
@@ -345,100 +330,30 @@ PanelWindow {
         return 60;
     }
 
-    // Dedicated static shadow backdrop behind panelContentRoot.
-    // Putting MultiEffect on panelContentRoot itself forces Qt Quick to
-    // re-rasterize and Gaussian-blur the entire panel FBO on every spinner tick
-    // or session row update inside panelColumn. Isolating the shader effect on
-    // a child-free sibling lets the GPU cache the shadow across content updates.
-    Rectangle {
-        id: panelShadowBackdrop
-        visible: !panelWindow.docked && panelContentRoot.shadowCapable
-        anchors.fill: panelContentRoot
-        radius: panelContentRoot.radius
-        color: Theme.bg
-        opacity: panelContentRoot.opacity
-        transform: Translate {
-            x: panelContentSlide.x
-        }
-        layer.enabled: visible
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowBlur: 1.0
-            shadowColor: Theme.shadow
-            shadowVerticalOffset: 6
-            shadowHorizontalOffset: 0
-        }
-    }
-
     Rectangle {
         id: panelContentRoot
-        // MultiEffect is shader-based; the software Quick backend (NVIDIA
-        // hosts) would render a layered item as nothing at all, so the shadow
-        // is gated and those hosts get the 1px dark halo below instead.
-        readonly property bool shadowCapable: GraphicsInfo.api !== GraphicsInfo.Software
         anchors.fill: parent
-        // Overlay mode floats the panel: inset so the drop shadow has room
-        // inside the layer-shell window (shadows clip at the window edge).
-        // Docked mode reserves real screen space, so it stays flush + square.
-        anchors.margins: panelWindow.docked ? 0 : 10
-        radius: panelWindow.docked ? 0 : root.radiusFloat
+        radius: 0
         gradient: Gradient {
             GradientStop {
                 position: 0.0
-                color: panelWindow.overChrome ? Qt.alpha(Theme.panelAlt, 0.88) : Theme.panelAlt
+                color: Theme.panelAlt
             }
             GradientStop {
                 position: 1.0
-                color: panelWindow.overChrome ? Qt.alpha(Theme.bg, 0.88) : Theme.bg
+                color: Theme.bg
             }
         }
         border.color: colors.border
         border.width: 1
-        // Entry motion target: a Translate transform slides the content without
-        // fighting the anchors, and input stays live throughout (no gating).
-        transform: Translate {
-            id: panelContentSlide
-            x: 0
-        }
-
-        Rectangle {
-            visible: !panelWindow.docked && !panelContentRoot.shadowCapable
-            anchors.fill: parent
-            anchors.margins: -1
-            radius: parent.radius + 1
-            color: "transparent"
-            border.color: Theme.edgeShadow
-            border.width: 1
-        }
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
-            radius: parent.radius > 0 ? parent.radius - 1 : 0
+            radius: 0
             color: "transparent"
             border.color: Theme.edgeHighlightSoft
             border.width: 1
-        }
-
-        ParallelAnimation {
-            id: panelOverlayEnterAnim
-
-            NumberAnimation {
-                target: panelContentSlide
-                property: "x"
-                from: panelWindow.width
-                to: 0
-                duration: 260
-                easing.type: Easing.OutQuint
-            }
-            NumberAnimation {
-                target: panelContentRoot
-                property: "opacity"
-                from: 0
-                to: 1
-                duration: 260
-                easing.type: Easing.OutQuint
-            }
         }
 
         NumberAnimation {

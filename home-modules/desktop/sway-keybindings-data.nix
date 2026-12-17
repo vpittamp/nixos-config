@@ -156,8 +156,6 @@ let
         (bind "${mod}+Shift+i" "exec toggle-runtime-notifications" "Toggle the notification center")
         (bind "${mod}+Ctrl+Shift+i" "exec toggle-runtime-notification-dnd" "Toggle do-not-disturb")
         (bind "${mod}+Control+m" "exec cycle-display-layout" "Cycle daemon-backed display layouts")
-        (bind "${mod}+Shift+m" "exec toggle-panel-dock-mode" "Toggle panel dock mode (overlay ↔ docked)")
-        (bind "F10" "exec toggle-panel-dock-mode" "Toggle panel dock mode (overlay ↔ docked)")
         (bind "Alt+1" "exec monitor-panel-tab 0" "Runtime panel: first tab")
         (bind "Alt+2" "exec monitor-panel-tab 1" "Runtime panel: second tab")
         (bind "Alt+3" "exec monitor-panel-tab 2" "Runtime panel: third tab")

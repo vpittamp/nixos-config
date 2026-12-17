@@ -361,15 +361,6 @@ in
       };
     };
 
-    toggle_dock_mode = fn {
-      summary = "Switch the panel between floating over windows and reserving space";
-      description = ''
-        Change whether the monitoring panel floats above the windows or docks
-        so the windows resize around it.
-      '';
-      argv = [ bins.toggleDockMode ];
-    };
-
     notifications = fn {
       summary = "Open, silence or clear notifications";
       description = ''
