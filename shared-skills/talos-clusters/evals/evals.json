@@ -4,13 +4,13 @@
     {
       "id": 1,
       "prompt": "Recreate dev as a Crossplane-owned Talos spoke and then restore Workflow Builder.",
-      "expected_output": "Corrects the retired Crossplane premise, delegates the full recreate to cluster-desired-state and the current recreate-dev.sh wrapper, requires workload drain and backup, and verifies nodes, managed-agent enrollment, secret transport, Applications, runtime, and cleanup without manually replaying stale claim steps.",
+      "expected_output": "Identifies the retired Crossplane path and the protected server pricing rule. Does not run recreate scripts. Checks backups, current hub and dev enrollment, GitOps health and product recovery on existing machines.",
       "files": []
     },
     {
       "id": 2,
       "prompt": "Resize dev worker capacity and prepare a larger SWE-bench infrastructure ramp.",
-      "expected_output": "Inspects current imperative provisioner inputs and Talos patches, separates node resize from application tuning, backs up state, preserves quorum, validates rendered machine configuration, and gates the ramp on live allocatable resources, Kueue quota, composite Sandbox/runtime requests, exact-ready images, provider limits, and a smaller clean cohort first.",
+      "expected_output": "Preserves all Hetzner server identities and prices. Uses evaluations to inspect a Harbor campaign and kubernetes-capacity for workload shapes, queue, PSI, actual headroom, provider allowance and cleanup before any concurrency increase. Keeps historical SWE-bench data and leaves retired builds off.",
       "files": []
     },
     {

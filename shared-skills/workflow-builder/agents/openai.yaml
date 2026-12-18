@@ -1,4 +1,4 @@
 interface:
   display_name: "Workflow Builder"
-  short_description: "Author and inspect durable runs and evidence."
-  default_prompt: "Use $workflow-builder to author, run, or debug an ordinary durable workflow or agent session, inspect its live trace or sealed evidence, and defer PreviewEnvironment lifecycle, workspace attach, and canonical DevelopmentRuns to $preview-environments."
+  short_description: "Configure agent tools and inspect durable workflows."
+  default_prompt: "Use $workflow-builder to author or debug a durable workflow, verify its execution, or configure MCP tools. Confirm the workspace and acting user, select an eligible account by connection ID, narrow the tool grant and check the published agent."

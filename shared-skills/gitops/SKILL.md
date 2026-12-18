@@ -395,8 +395,18 @@ bulk-sync or restart unrelated controllers to hide the first causal error.
   bounded transition only; remove the old digest after proof.
 - ActivePieces credentials are reference-forwarded; plaintext credentials must not
   enter workflow JSON, agent prompts, KService env, logs, or PRs.
-- External Workflow MCP uses a workspace principal. Optional session context is
-  lineage, not workflow ownership and not a substitute credential.
+- Workflow MCP authenticates a workspace principal. Session context supplies
+  lineage. It cannot grant a provider account. For external agent tools, use
+  `workflow-builder` and the authenticated Studio connection ID. Personal
+  accounts remain private even when an agent is shared.
+- Read `packages/components/addons/toolhive-dev/CONTRACT.md` for ToolHive.
+  GitOps owns platform infrastructure and reviewed releases. The application
+  reconciles installations. Verify catalog visibility for the caller, a
+  permitted tool call and a denied selection separately. Never patch a
+  generated workload or put a provider credential in a manifest.
+- The `piece-mcp-server` image serves Activepieces action execution and options.
+  Keep its action builds separate from ToolHive releases. The browser MCP
+  preset and built-in autofill remain separate from those app accounts.
 - Device-backed Tailscale hostnames and service-host VIPs have different ownership
   and cleanup paths. Identify the model before changing ACLs or deleting devices.
 - Dev durability: CNPG backs up to in-cluster MinIO; the `offsite-backup-mirror`

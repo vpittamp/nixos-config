@@ -1,6 +1,6 @@
 ---
 name: cluster-desired-state
-description: "Plan, recreate, repair, or audit the PittampalliOrg hub and dev clusters end to end. Use for full-cluster desired state, provisioning order, argocd-agent enrollment, GitOps branch ownership, Tailscale secret transport, hub or spoke recovery, and post-rebuild convergence. Use talos-clusters for a narrow Talos node or capacity change and gitops for an application rollout or drift incident."
+description: "Audit, repair and verify the PittampalliOrg hub and dev clusters in place. Use for fleet desired state, agent enrollment, GitOps ownership, Tailscale secret transport and recovery checks. Use talos-clusters for node health, kubernetes-capacity for workload admission and gitops for delivery."
 ---
 
 # Cluster Desired State
@@ -23,7 +23,10 @@ git -C "$STACKS_ROOT" status --short --branch
 If the checkout is dirty or on unrelated work, create a worktree from
 `origin/main`. Never reset or overwrite another user's changes.
 
-Resolve contradictions in this order:
+Read the protected pricing rule in `stacks/AGENTS.md` first. Preserve
+Hetzner identities, types, locations and prices. Verify that an intervention
+is in place and pricing-neutral. Stop if that cannot be established.
+For desired configuration, compare sources in this order.
 
 1. Provisioning, enrollment, render, and verification scripts.
 2. Current manifests and executable tests on `origin/main`.
@@ -50,47 +53,34 @@ Identity path on a spoke.
 
 | Operation                            | Canonical entrypoint                                                             |
 | ------------------------------------ | -------------------------------------------------------------------------------- |
-| Recreate or verify the hub           | `deployment/scripts/recreate-hub.sh` and `deployment/scripts/hub-verify-gate.sh` |
-| Recreate dev                         | `deployment/scripts/talos-hetzner/recreate-dev.sh`                               |
+| Verify the hub | `deployment/scripts/hub-verify-gate.sh` |
+| Verify dev | The dev manifests and the convergence checks below |
 | Enroll or repair dev agent mapping   | `deployment/scripts/argocd-agent/enroll-dev-agent.sh`                            |
-| Narrow Talos resize or upgrade       | Use the `talos-clusters` skill                                                   |
+| In-place Talos upgrade | Use `talos-clusters` |
 | Shared quota or dynamic concurrency  | Use the `kubernetes-capacity` skill                                              |
 | Application drift or image delivery  | Use the `gitops` skill                                                           |
 
-Read each script's `--help` and source before execution. The wrapper scripts own
-ordering, secret transport, agent enrollment, Headlamp credential refresh, and
-verification; do not manually replay a remembered subset of their steps.
+Use historical provisioning scripts as references only. They are not
+authorization to run them, including during recovery or a capacity shortage.
 
-An upgrade is not a recreate. For Talos, Kubernetes, Kueue, or CNI upgrades on
-hub/dev, route to `talos-clusters` and preserve the existing Hetzner server
-objects and IDs. Never fall through to a provision/recreate wrapper when an
-in-place upgrade fails; stop and report the blocker because replacement,
-resizing, or deletion may change preferred server pricing.
+## In-place recovery
 
-## Recreate Workflow
-
-1. **Establish target and blast radius.** Confirm cluster name, requested
-   operation, source revision, active workloads, and whether destruction is
-   expected.
-2. **Drain and preserve state.** Stop active benchmark, workflow, preview, and
-   build activity through their owning APIs. Back up target-local product data
-   using the current recreate script's supported path.
-3. **Validate credentials and tools.** Check `talosctl`, `kubectl`, `hcloud`,
-   `tailscale`, `argocd`, `op`, and required kubeconfigs without printing
-   secrets.
-4. **Inspect desired state.** Read the target script, its sourced libraries,
-   relevant overlay, agent enrollment manifest, and verification gate at the
-   same revision.
-5. **Run the canonical wrapper.** Preserve its logs and stop on the first failed
-   phase. Do not patch around a failed phase before finding the owning source.
-6. **Verify every layer.** A Ready node is necessary but not sufficient.
-7. **Reconcile declaratively.** Put durable corrections through `stacks`; use
-   imperative edits only to diagnose or restore the controller that owns the
-   desired state.
+1. Confirm the cluster, source revision, active workloads and fault.
+   Distinguish application delivery, capacity and machine health.
+2. Verify backups and identify active evaluation campaigns, workflows,
+   previews and builds through their owners. Protect saved evaluation
+   suites, instances, build history and artifacts. Do not infer consent to
+   cancel work from an application cutover.
+3. Check access and controller ownership without printing secrets. Inspect
+   the rendered overlay, agent enrollment, secret mirrors and verification
+   gate at the same revision.
+4. Reconcile through the owning GitOps path on existing machines. For
+   capacity, use `kubernetes-capacity`. Stop if the next operation could
+   change provider pricing. Verify every layer below.
 
 ## Convergence Gate
 
-Do not call a rebuild complete until all of these are demonstrated:
+Collect evidence for each layer before reporting recovery.
 
 - Nodes, CNI, DNS, storage, and required capacity labels are healthy.
 - The argocd-agent principal and target agent agree on identity and mode.
@@ -123,11 +113,9 @@ Do not call a rebuild complete until all of these are demonstrated:
 
 ## Safety Rules
 
-- Never recreate a cluster while live benchmark, preview, or durable workflow
-  work is still running.
-- Never resize, reprovision, replace, or delete an existing Hetzner Cloud server
-  unless the user separately and explicitly authorizes that infrastructure
-  lifecycle change.
+- Never resize, reprovision, rebuild, reset, replace or delete Hetzner
+  servers. Do not attach installation media or run recreation scripts.
+  Application and data cleanup permissions do not change this limit.
 - Never infer a spoke's authority from a legacy Secret name. Inspect its current
   argocd-agent mode and local Applications.
 - Never delete a Tailscale device or service reservation until the current
@@ -142,9 +130,7 @@ Do not call a rebuild complete until all of these are demonstrated:
 Start with these current sources in `PittampalliOrg/stacks`:
 
 - `AGENTS.md`
-- `deployment/scripts/recreate-hub.sh`
 - `deployment/scripts/hub-verify-gate.sh`
-- `deployment/scripts/talos-hetzner/recreate-dev.sh`
 - `deployment/scripts/argocd-agent/`
 - `deployment/scripts/lib/spoke-transport-bootstrap.sh`
 - `packages/overlays/{hub,dev}/`

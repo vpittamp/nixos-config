@@ -1,6 +1,6 @@
 ---
 name: workflow-builder
-description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, action catalog, MCP connections, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
+description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, action catalog, MCP Studio, ToolHive, personal and workspace accounts, explicit MCP connection IDs, Lab tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
 ---
 
 # Workflow Builder
@@ -51,6 +51,15 @@ Verify HEAD and origin/main separately after fetching; an old main checkout
 may not have moved. Use a clean worktree for edits. Resolve details from current docs, types, tests,
 runtime registry, and live target instead of hard-coding a remembered model,
 runtime, action slug, or user/project ID.
+
+## Agent MCP connections
+
+For setup, account selection or missing tools, read
+[Choose and verify a connection](references/mcp-connections.md).
+Call `get_workflow_context`, then `lab_catalog` with `{"view":"mcp"}`.
+The workspace maps to the owning project. Choose an explicit ID for the
+execution user. Personal accounts stay private even on shared agents.
+Use `allowedTools` on create and `tools` in Lab. An empty list grants nothing.
 
 ## Authoring Workflow
 
@@ -128,7 +137,7 @@ the tools run (`docs/harness-host.md`):
 | `harness` + `agent-substrate` (`dapr-mastra`, `defaultRuntimeId` for interactive drafts/Agent Lab) | replicated `dapr-mastra-harness` (`85s` drain) | per-session gVisor Agent Substrate actor microVM (`ate-system` `WorkerPool/gvisor-dev`; brain-only sessions stay zero-actor) | Dapr invoke to harness; SPIFFE mTLS via `atenet-router:443` | provider/platform keys stay with harness; zero-secret GitHub egress via `atenet-egress` `wfb` `:50051` mTLS `FetchSecret`; previews route over `preview-runtime-egress:7000` (`#5794`) |
 | `harness` + `agent-substrate` (`dapr-agent-py`, `legacyDefaultRuntimeId`) | static-app-id `dapr-agent-harness` Deployment (2 replicas, PDB) | per-session gVisor Agent Substrate actor microVM (Golden Repo Tag CoW `~8.65s` boot) | Dapr invoke to harness; SPIFFE mTLS via `atenet-router:443` | actors hold zero platform/provider keys; GitHub egress via `atenet-egress` `wfb` `:50051`; previews route over `preview-runtime-egress:7000` (`#5793`) |
 | `per-session-pod` / Tier A harness / `shared-harness-substrate` / Tier B `team` (`{claude,codex,google}-executor-py`) | Tier A `*-executor-harness` (`claude-executor-harness` `2/2` HA + PDB), or per-session/team `agent-host-<gen>` Sandbox pod | gVisor Substrate Actor Hand (`shared-harness-substrate`, e.g., Opus 5.5 reviews), MCP/browser-only (0-Sandbox Tier A `runtimeIsolation: "auto"`), or pod-local workspace (DevelopmentRuns) | Dapr invoke (`sharedHarnessAppIdConfigKey`) for Tier A; SPIFFE mTLS via `atenet-router:443` for Substrate Hands; pod IP `:8002` for `agent-session-*` | dev: default `authMode: "user_subscription"` via `cliAuth` (Tier A uses ephemeral `executor-auth` broker) or `"api_key"`; preview: auto-defaults to zero-credential `"preview_broker"` (`preview-runtime-egress:7000`, `#5781`/`#5792`) |
-| `per-session-pod` (`cua-agent-py`, `cua-browser-agent-py`, `browser-use-agent`) | `agent-host-<gen>` Sandbox pod | same pod | dedicated `agent-session-*` app-id by pod IP `:8002` | loop and tools share pod secrets (`cua-agent-py` & `browser-use-agent` route over `preview-runtime-egress:7000` in previews, `#5793`/`#5795`) |
+| `per-session-pod` (`cua-agent-py`, `cua-browser-agent-py`) | `agent-host-<gen>` Sandbox pod | same pod | dedicated `agent-session-*` app-id by pod IP `:8002` | loop and tools share pod secrets (`cua-agent-py` & `browser-use-agent` route over `preview-runtime-egress:7000` in previews, `#5793`/`#5795`) |
 
 ### Durable Executor Runtimes & Substrate Integration
 
@@ -211,6 +220,7 @@ evidence through the existing archive contract without printing credentials.
 
 ## Runtime Admission
 
+- A retired runtime must be replaced and republished. Overrides cannot restore it.
 - Registry `conformanceVerified` (distinct from `capabilitiesVerified`) gates
   dispatch. An unverified target is swap-safety severity `error`: the
   durable/run bridge and direct spawn return HTTP 409 `Runtime "<id>" is not
@@ -241,7 +251,7 @@ evidence through the existing archive contract without printing credentials.
 | Create or promote a generated action | Use `generated-actions`; source contract is `docs/generated-actions.md`            |
 | Understand execution/replay      | `docs/dynamic-script-workflows.md` and script-engine code/tests                        |
 | Connect an external MCP client   | `docs/workflow-mcp-server.md`                                                          |
-| Attach tools to spawned agents   | `docs/mcp-agent-workflows.md`, MCP resolution code, and piece-runtime manifests        |
+| Attach tools to spawned agents   | [Workspace MCP connections](references/mcp-connections.md), then `get_agent_effective_config` |
 | Select or swap an agent runtime  | `docs/durable-session-runtime-contract.md` and `services/shared/runtime-registry.json` |
 | Operate Agent Substrate hands/tags/GC | Use `agent-substrate` (`ate-system`, `WorkerPool/gvisor-dev`, Golden Repo Tags, `CronJob/substrate-gc`) |
 | Verify or admit a runtime        | Use `runtime-conformance`; `conformanceVerified` needs static=PASS and live=PASS |
@@ -293,8 +303,6 @@ evidence through the existing archive contract without printing credentials.
   `active_development_run_session` -> `development_run_cancel`). A `system-live`
   tree with no rendered delta is a no-op; cancel restores baseline before ArgoCD
   resumes.
-- Agent MCP configuration is resolved at session launch. Project access is the
-  ceiling; per-agent allowed tools can only narrow it.
 - OAuth and ActivePieces credentials are reference-forwarded. Plaintext must not
   enter scripts, prompts, runtime env, logs, or PRs.
 - Durable evidence retains prompt text and tool inputs/outputs. Its sanitizer
@@ -326,7 +334,7 @@ evidence through the existing archive contract without printing credentials.
   `WORKFLOW_ALLOW_DESTRUCTIVE_ID_REUSE=true` restores the legacy destructive
   self-heal and exists as a roll-back lever, not as a way past the error.
 - All user stop paths use the Lifecycle Controller and request/confirm semantics.
-  Coordinator-owned eval or benchmark instances are stopped through their run.
+  For `coordinator_owned`, inspect the evaluation campaign and use `cancel_evaluation_campaign`.
 - An active provider stream may be preempted only through the runtime's
   cancellation port after the request is durably persisted. Treat
   `agent.turn_preempted` as fast-path evidence, not terminal authority; cross-pod

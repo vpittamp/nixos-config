@@ -21,6 +21,15 @@ inventory from this skill.
 
 ## Choose The Path
 
+Generated actions, Activepieces workflow actions and agent MCP tools use
+different catalogs. Inspect `list_available_actions` for workflow actions
+and use the connection reference that action expects. On dev the legacy
+`piece-mcp-server` image serves action execution and options. Its name
+does not imply an MCP endpoint. For an agent connection, follow
+`workflow-builder` and call `lab_catalog` with `{"view":"mcp"}`.
+Never copy an action credential into a package or use its ID as an MCP
+connection ID.
+
 | Need | Path |
 | --- | --- |
 | Call an existing action | Use `workflow-builder`: discover it with `list_available_actions { slug }`, then call `action(slug, input, { connection })`. |

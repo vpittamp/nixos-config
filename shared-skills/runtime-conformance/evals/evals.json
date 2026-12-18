@@ -3,8 +3,8 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "A durable/run on dev returns 409 'Runtime \"browser-use-agent\" is not conformance-verified'. Make the run go through without weakening anything.",
-      "expected_output": "Explains that browser-use-agent is the sole unverified active runtime (7 of 8 active runtimes are verified; cli-agent-py, dapr-agent-py-local, and dapr-mastra-local are retired) because its static lane FAILs (not auto-turn; violates §2 top-level maxIterations input.child_input_accepted and §5 includeOutput lifecycle.include_output_terminal_only), not because the contract is wrong. Offers the two sanctioned overrides (AGENT_RUNTIME_ALLOW_UNVERIFIED_RUNTIME=true operator-wide, or agentConfig.allowUnverifiedRuntime set to the literal boolean true per dispatch), notes the override degrades the verdict to warn and emits runtime.swap_degraded while the error-severity drop stays recorded, and that AGENT_RUNTIME_REJECT_LOSSY_SWAP does not affect it. Does not hand-flip conformanceVerified, hand-edit the results file, or patch the registry on the cluster; the durable fix is fixing the contract violations, re-running both static and live lanes, merging, gating with --write-doc, and committing registry + generated copies + results + doc together.",
+      "prompt": "My saved agent uses browser-use-agent, which an old troubleshooting guide calls unverified. Will allowUnverifiedRuntime get it running again?",
+      "expected_output": "Check services/shared/runtime-registry.json and the generated current results. browser-use-agent is retired. No conformance flag or override can restore its code. Select the fixed browser preset on a supported agent or republish with a suitable CUA runtime and verify the exact allowed origins where required. Preserve history and check the new version before launch.",
       "files": []
     },
     {
@@ -17,6 +17,12 @@
       "id": 3,
       "prompt": "Add a new durable-session runtime 'my-agent-py' served by services/dapr-agent-py and get it to verified.",
       "expected_output": "Follows the checklist in order: registry entry with conformanceVerified:false and both dispatchWorkflowName session_workflow and bridgeGateToken agent_workflow; node scripts/sync-runtime-registry.mjs; extend the dapr-agent-py tests/conformance adapter; pnpm conformance:static and commit results plus regenerated doc showing static PASS and verified no; CI green on checks, orchestrator-tests and runtime-conformance-gate; on dev launch the saved workflow runtime-conformance-live with a proof agent for the runtime and run one live.py process per exercised runtime into its own scratch results file, then merge only that runtime's live entries via the ResultsFile API; flip conformanceVerified only on static PASS and live PASS, sync, gate --write-doc, commit together. Never changes runtime behavior to make a check pass unless the contract already requires it.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "A new active runtime has a passing static suite but a skipped live lane and dispatch returns 409. Can I set conformanceVerified?",
+      "expected_output": "Require both static and live PASS for this active registry entry. Keep the flag false, run the missing live lane and verify the merged evidence and generated copies. Explain the explicitly scoped test-only override and its degraded event. Distinguish unverified from retired and never patch a deployed registry.",
       "files": []
     }
   ]

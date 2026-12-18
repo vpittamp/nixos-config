@@ -79,7 +79,6 @@ only the Dapr sidecar stubbed:
 | `services/claude-executor-py`  | `claude-executor-py`                                                    |
 | `services/codex-executor-py`   | `codex-executor-py`                                                     |
 | `services/google-executor-py`  | `google-executor-py`                                                    |
-| `services/browser-use-agent`   | `browser-use-agent`                                                     |
 | `services/dapr-mastra`         | `dapr-mastra`; Node runtime exercised by `tests/conformance/run.py`     |
 
 Retired (tombstoned in `runtime-registry.json`, removed from conformance):
@@ -158,7 +157,7 @@ for vocabulary and childInput acceptance).
    runtime id: `dapr-mastra` and `dapr-agent-py` resolve to `harness` +
    `agent-substrate`, `*-executor-py` runtimes resolve to `per-session-pod` (or
    Tier A `*-executor-harness` when shell-free under `runtimeIsolation: "auto"`
-   or `shared-harness-substrate`), and `cua-*` / `browser-use-agent` resolve to
+   or `shared-harness-substrate`), and the two CUA runtimes resolve to
    `per-session-pod`. `holdSeconds` keeps the host open while the runner probes it.
 2. Run ONE PROCESS PER EXERCISED RUNTIME, IN PARALLEL, each into its own
    scratch results file. Per-session hosts are reaped at terminal, so a serial
@@ -276,7 +275,6 @@ every other agent runs on — pin it on one agent
 | `codex-executor-py` | yes — `codex-executor-py-sandbox` per-session pod; the Tier A shared `codex-executor-harness` Deployment is untouched |
 | `google-executor-py` | yes — `google-executor-py-sandbox` per-session pod; the Tier A shared `google-executor-harness` Deployment is untouched |
 | `cua-agent-py`, `cua-browser-agent-py` | yes — `cua-agent-py-sandbox` (unexercised on dev) |
-| `browser-use-agent` | NO — warm-pool lane, not a per-session Kueue host |
 
 A runtime with no per-session image refuses LOUDLY rather than silently running
 the default — `maybeProvisionAgentWorkflowHost` throws 400:
@@ -314,24 +312,23 @@ Runtime "<id>" provisions no per-session runtime image for this session (<why>),
 5. Remove `runtimeImageRef` (or the canary) when done. Promotion still goes
    through the release pins — this is a test lane, never a delivery path.
 
-## Active Runtime Summary (8 runtimes: 7 verified, 1 unverified)
+## Active and retired runtimes
 
-Verified (7): `dapr-mastra`, `dapr-agent-py`, `claude-executor-py`,
-`codex-executor-py`, `google-executor-py`, `cua-agent-py`,
-`cua-browser-agent-py`.
+Read `services/shared/runtime-registry.json` and the generated **Current
+runtimes** table in `docs/durable-session-runtime-contract.md`. The seven
+active entries currently have both lanes verified. Confirm the entry and
+the deployed image before a run.
 
-Retired tombstones (7, rejected on dispatch): `kimi-code-cli`,
-`claude-code-cli-glm`, `dapr-agent-py-local`, `dapr-mastra-local`,
-`claude-code-cli`, `codex-cli`, `agy-cli`.
+| Active family | IDs |
+| --- | --- |
+| Shared harness | `dapr-mastra`, `dapr-agent-py` |
+| Durable executor | `claude-executor-py`, `codex-executor-py`, `google-executor-py` |
+| CUA | `cua-agent-py`, `cua-browser-agent-py` |
 
-Unverified (1), with cause:
-
-| Runtime                                | Why                                                                                              |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `browser-use-agent`                    | static FAIL: not auto-turn; violates §2 top-level `maxIterations` (`input.child_input_accepted`) and §5 `includeOutput` (`lifecycle.include_output_terminal_only`) |
-
-Always re-read the generated `## Current runtimes` table in
-`docs/durable-session-runtime-contract.md` for live truth.
+A `retiredRuntimes` entry has no dispatch target. For example,
+`browser-use-agent` cannot be enabled by a conformance override. Keep
+the history and republish the agent with the fixed browser helper or a
+suitable CUA runtime. Check exact HTTPS origins for the browser-only runtime.
 
 ## Add A New Runtime
 
@@ -376,7 +373,7 @@ Always re-read the generated `## Current runtimes` table in
 - `services/shared/runtime-registry.json`,
   `services/shared/runtime-conformance-results.json`
 - `scripts/runtime-conformance/{run-static.sh,merge.py,gate.py,live.py}`
-- `services/{dapr-agent-py,claude-executor-py,codex-executor-py,google-executor-py,browser-use-agent,dapr-mastra}/tests/conformance/`
+- `services/{dapr-agent-py,claude-executor-py,codex-executor-py,google-executor-py,dapr-mastra}/tests/conformance/`
 - `src/lib/server/agents/swap-safety.ts`
 - `src/lib/agents/runtime-image-ref.ts`,
   `src/lib/server/agents/runtime-image-override.ts`,
