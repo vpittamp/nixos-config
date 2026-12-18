@@ -33,6 +33,11 @@ published package with `await agent(prompt, { agent: slug })`. The internal
 agent dispatcher is unavailable as a catalog action. Validate any workflow
 that calls the action before saving it.
 
+For archived scripts using workspace or OpenShell actions, follow
+the migration steps in the `workflow-builder` skill. Use an attached
+agent workspace or a host-owned DevelopmentRun. Generated OpenAPI
+clients cannot provision the retired execution environment.
+
 | Need | Path |
 | --- | --- |
 | Call an existing action | Use `workflow-builder`: discover it with `list_available_actions { slug }`, then call `action(slug, input, { connection })`. |

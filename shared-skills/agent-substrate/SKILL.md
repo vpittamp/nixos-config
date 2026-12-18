@@ -108,11 +108,18 @@ upper layer without cross-tag deduplication:
 - Dev MinIO `checkpoint-objects` bucket `ate-snapshots` is **`48 GiB`** (with
   `ate-assets` at `4 GiB`).
 
-Unbounded tags will exhaust `ate-snapshots`; reclamation is owned by the
-hexagonal reconciler **`POST /api/internal/substrate/gc`** (`wfb#6242`), invoked
-every 15 minutes by declarative **`CronJob/substrate-gc`** (`stacks#21931`,
-namespace `workflow-builder`, sync wave `70`, `curlimages/curl:8.10.1`, Bearer
-`INTERNAL_API_TOKEN`, `120s` timeout, `concurrencyPolicy: Forbid`).
+The dev `workflow-builder` namespace owns `CronJob/substrate-gc`.
+It calls `POST /api/internal/substrate/gc` once per scheduled Job, every
+15 minutes. Previews omit this CronJob. Check `concurrencyPolicy: Forbid`,
+`backoffLimit: 0` and `activeDeadlineSeconds: 300`. The handler has 105
+seconds and curl has 120 seconds. Do not retry a timed-out POST by hand.
+
+On HTTP 503 with `aborted` or `deadline_exceeded`, inspect the Job result,
+live tags and checkpoint references. Cleanup stops issuing deletes. A
+confirmed success or missing-tag result may still arrive and clear only
+the matching checkpoint ID and tag reference. A lost reply leaves the
+checkpoint unchanged. A later inventory alone cannot confirm its deletion.
+Verify the tag before attempting a restore or fork.
 
 Default GC policy (`DEFAULT_SUBSTRATE_GC_POLICY`, fail-closed):
 

@@ -268,9 +268,10 @@ evidence through the existing archive contract without printing credentials.
   filesystem, and other side effects behind supported dispatched primitives.
 - `args` is the validated runtime input. Keep `meta` literal and compatible with
   the current script spec.
-- Discover action slugs through the action catalog. Do not guess or restore a
-  removed action type. Use `generated-actions` to add a new `gen/*` action;
-  never insert one directly into the database or function registry.
+- Use `list_available_actions` before calling a workflow action.
+  [Migrate old workspace and browser calls](references/script-authoring.md#migrate-saved-scripts).
+  Use `generated-actions` for new `gen/*` actions. Never insert an action
+  directly into the database or function registry.
 - Use schema-constrained agent output when downstream script code needs a stable
   object. Preserve actual image parts for vision; stringified screenshot
   metadata is not image input.
