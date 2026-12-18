@@ -315,19 +315,25 @@ evidence through the existing archive contract without printing credentials.
   `Auth: Unsupported` is expected for this STDIO entry;
   `Tools: (none)` together with a pre-initialize exit means launcher startup
   failed, not that the Workflow MCP server has no tools.
-- `stop_workflow_execution` exists on the Workflow MCP server (request/confirm,
-  fail-closed 409 when unconfirmed). If a session's tool list lacks a tool the
-  server should have, RECONNECT the MCP client — a list fetched before an image
-  roll reads as "tool missing" and has twice sent operators to the UI needlessly.
-- A terminal execution row is NOT permission to reuse its durable instance id.
-  When Dapr reports the instance `RUNNING`/`PENDING`/`SUSPENDED` while the row
-  reads terminal, the orchestrator refuses terminate+purge-for-reuse and the
-  start returns HTTP 409 `instance_conflict_live` (the row is left alone, not
-  marked start-failed). Investigate the divergence;
-  `WORKFLOW_ALLOW_DESTRUCTIVE_ID_REUSE=true` restores the legacy destructive
-  self-heal and exists as a roll-back lever, not as a way past the error.
-- All user stop paths use the Lifecycle Controller and request/confirm semantics.
-  For `coordinator_owned`, inspect the evaluation campaign and use `cancel_evaluation_campaign`.
+- Start with `get_workflow_context` and match the workspace and owner.
+  For an independent workflow, `stop_workflow_execution` takes `executionId`
+  and an optional mode. It defaults to `terminate`, requires `workflow:execute`
+  and is hidden from script-spawned sessions. Reconnect a client that cached
+  a previous release’s tool list. Check access before assuming a tool is absent.
+- Stop only a turn with `interrupt_interactive_session`. For an independent
+  session, `stop_interactive_session` takes only `sessionId` and preserves
+  durable history. Confirm through `get_interactive_session_stop_status`.
+- HTTP 202 or `stopping` means the request is pending. For a workflow, poll
+  `get_execution_status`. Check `terminalOutcome` separately. A workflow
+  closure can leave a retained workspace.
+- Follow the owning parent for workflow children. An active DevelopmentRun
+  requires `development_run_cancel` and confirmation via `development_run_get`.
+  For a campaign-owned trial, use `cancel_evaluation_campaign` and inspect
+  `get_evaluation_campaign`. See `docs/dapr-workflow-purge-runbook.md` and
+  the `agent-session-recovery` skill for the lifecycle controls.
+- If start returns HTTP 409 `instance_conflict_live`, inspect the owning
+  application and surviving children. Keep the history intact until their
+  closure is clear. A terminal row alone cannot authorize ID reuse.
 - An active provider stream may be preempted only through the runtime's
   cancellation port after the request is durably persisted. Treat
   `agent.turn_preempted` as fast-path evidence, not terminal authority; cross-pod
@@ -350,9 +356,10 @@ For a failed or silent run, inspect in order:
    and `trace_sdlc_journey` (anchored by `sdlc_work_item`) — backed by OTLP
    `/v1/logs`, BFF semantic spans, and the full journal window hull (`#5383`).
 3. While the run is active, drill down narrowly with `trace_search_spans`,
-   `trace_get_span`, and
-   `trace_get_logs`. Use returned cursors rather than requesting an unbounded
-   trace.
+   `trace_get_span` and `trace_get_logs`. For `trace_search_spans` reuse the
+   same filters and limit with each returned cursor. On `invalid_cursor`,
+   use the suggested restart arguments. Check access before retrying a
+   missing trace.
 4. For a terminal or post-teardown run, allow the telemetry grace (`run-archive`
    sweeps every **60s** with a **30s** telemetry grace, `#5377`, applying `v3`
    `wfb_cuse_v1` redaction, `#5366`) and use

@@ -18,6 +18,18 @@
       "prompt": "An execution row on dev still says running but the child instance is gone and I need the agent's final answer for an audit. Get it without touching state.",
       "expected_output": "Finds the session with the sessions table query (dsw-%exec-<execId>%), probes the host from the BFF pod's daprd for harness hosts or pod IP :8002 for agent-session-* pods and treats a 404 after terminal as normal, then reads the child's raw return dict from the parent's wfstate_state history rows (key workflow-orchestrator||...||<parentInstance>||history-N, encode(value,'escape') then unescape) and the track_agent_run_completed result. Uses trace_get_tool_calls rather than the capped session_events output for verbatim tool evidence. Explains the running row is a projection the reconciler execution-liveness lane will repair, and never hand-edits the row or restarts anything.",
       "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "A workflow stop returned 202, the row now looks terminal, and starting again returned instance_conflict_live. Should I purge the state store or reset this ID?",
+      "expected_output": "Confirm the workspace, execution ID, owning application and outstanding children. Wait for confirmed closure through get_execution_status. Check terminalOutcome and workspace retention separately. Preserve history during a conflict. Reject direct deletes, broad resets and ID reuse while the instance is live. Explain that reset can destroy unconfirmed history.",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "I want to end a turn, an independent session, a DevelopmentRun and a campaign-owned trial. Can I pass mode purge to stop_interactive_session for all of them?",
+      "expected_output": "Check get_workflow_context first. Use interrupt_interactive_session for a turn. Use only sessionId for stop_interactive_session, confirm with get_interactive_session_stop_status, and retain history. For a builder call development_run_cancel with runId and check development_run_get. Follow the campaign owner with cancel_evaluation_campaign using campaignId and inspect get_evaluation_campaign. Check cleanup separately.",
+      "files": []
     }
   ]
 }

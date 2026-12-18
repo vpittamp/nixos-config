@@ -50,7 +50,7 @@ git -C "$WFB_ROOT" show origin/main:docs/dapr-workflow-purge-runbook.md
 ```
 
 Canonical: `docs/workflow-lifecycle-termination.md` (lifecycle SSOT),
-`docs/dapr-workflow-purge-runbook.md` (break-glass), `docs/harness-host.md`
+`docs/dapr-workflow-purge-runbook.md` (stop and cleanup), `docs/harness-host.md`
 (harness and executor roles), `docs/context-strategy.md` (event log and
 compaction projection), `docs/dynamic-script-workflows.md` ("lost child
 completions").
@@ -96,7 +96,7 @@ resume.
 | Fan-out `customStatus` frozen at stale `outstanding` after a roll  | `customStatus.repolled`/`repollProbes`, journal rows                                                          | Wait for the repoll timer (120s default); never relaunch.                                                                                                            |
 | Tool result reports Substrate actor error or `RESOURCE_EXHAUSTED`  | `kubectl-ate --context dev get actors,tags -a workflow-builder`; `kubectl --context dev -n ate-system get workerpool gvisor-dev` | Transient `RESOURCE_EXHAUSTED` backs off automatically (`SUBSTRATE_WORKERPOOL_BACKOFF_MAX_WAIT_MS`, `#6240`); verify `CronJob/substrate-gc` or use `POST /api/internal/substrate/gc` (`agent-substrate` skill) rather than deleting actors by hand. |
 | `compaction_error` event, then turn continues on another pod       | `agent.iteration` vs `agent.llm_usage` counts; `_compaction:` key in `agent_py_state`                          | None; fenced by class (a). Duplicate `call_llm` would be the real finding.                                                                                           |
-| Start returns 409 `instance_conflict_live`                         | Dapr says RUNNING/PENDING/SUSPENDED for a deterministic id whose row reads terminal                            | Investigate the divergence; stop with `purge` or `reset` on the prior occupant before reuse. Never `WORKFLOW_ALLOW_DESTRUCTIVE_ID_REUSE` as a shortcut.              |
+| Start returns 409 `instance_conflict_live`                         | Dapr says RUNNING/PENDING/SUSPENDED for a deterministic id whose row reads terminal                            | Identify the live owner and outstanding children. Preserve replay history until closure is confirmed. Do not enable destructive ID reuse.              |
 | Agent lost context after compaction                                | `compaction_complete` (`mode: "projection"`, `eventSequenceCursor`), `ReadSessionEvents` in the roster line    | Under `event_log` the agent calls `read_session_events(after_sequence=…)` itself; verify the durable entry still holds pre-compaction messages.                       |
 | Need verbatim tool output from a session                           | `session_events` shows capped output                                                                          | Use `trace_get_tool_calls` (DB view caps at 500 chars; tool clamp is 12,288 chars).                                                                                 |
 | `session.status_rescheduled` (`reason=continue_as_new`) on an executor | Interactive turn count vs `continueAsNewTurnThreshold` (default 10) | Normal interactive idle rollover (`#5634`); workflow carries state into the next generation and preserves `session.control.stop`. |
@@ -242,9 +242,8 @@ select key, length(value)
   from agent_py_state where key ilike '%_workflow_<instance lower>%';               -- durable entry (append-only)
 ```
 
-A compaction checkpoint is a projection over the retained transcript. Direct
-checkpoint-state edits are break-glass operations, not routine context recovery;
-use supported event/continuation reads and the documented lifecycle owner first.
+A compaction checkpoint is a projection over the retained transcript. Use
+supported event and continuation reads. Keep checkpoint state intact.
 
 Orchestrator history (`wfstate_state`), key
 `workflow-orchestrator||dapr.internal.workflow-builder.workflow-orchestrator.workflow||<parentInstance>||history-N`:
@@ -270,33 +269,45 @@ Dedicated `agent-session-*` per-session pods are reached by pod IP `:8002`
 instead. Per-session hosts are reaped at terminal: probe while the run is
 running, and read the return dict from `wfstate_state` afterwards.
 
-## Lifecycle Tools (Workflow MCP)
+## Lifecycle tools in Workflow MCP
 
-- `get_execution_status` — read `terminalOutcome`; the projected status is
-  derived from it.
-- `stop_workflow_execution` modes `terminate | interrupt | purge | reset`
-  (request/confirm; 202 is progress, not success). `purge` or `reset` is what
-  frees a deterministic instance id: Dapr >=1.18.2 rejects recreate while any
-  child, recursively and cross-app, is non-terminal, and the orchestrator
-  answers 409 `instance_conflict_live` instead of purging a live occupant.
-- **Dynamic-script resume-after-edit (UI/API, NOT an MCP tool):**
-  `resume_workflow_execution` is not registered by `workflow-mcp-server`. Use
-  the UI/API resume-after-edit surface on a terminal source: unchanged calls
-  resolve from the imported `done` journal and only changed or lost calls
-  re-dispatch. This is the retry primitive; a relaunch pays for the whole
-  prefix again and creates a second run.
-- `stop_interactive_session` — refuses 409
-  `active_development_run_session` while the session owns an active
-  DevelopmentRun workspace. Use `development_run_cancel` so source, evidence,
-  and receiver cleanup stay parent-owned; direct stop is valid after the run is
-  terminal.
-- If the client's tool list lacks one of these, reconnect the MCP client
-  before concluding the server lacks it.
+Start with `get_workflow_context`. Match the workspace, authenticated user
+and resource before acting. Choose the command that owns the work.
+
+| Intent | Command | Confirmation |
+| --- | --- | --- |
+| End the current turn and keep the session | `interrupt_interactive_session` | Read `get_interactive_session` for an idle or terminal state. |
+| End an independent interactive session | `stop_interactive_session` with `sessionId` only | Use `get_interactive_session_stop_status`. This retains durable history. |
+| Stop an independent workflow and its children | `stop_workflow_execution` with `executionId` and the intended mode | Poll `get_execution_status`. Check `terminalOutcome` separately for the verdict. |
+| Cancel a builder with an active DevelopmentRun | `development_run_cancel` with `runId` | Use `development_run_get` and inspect source, evidence and receiver cleanup. |
+| Cancel an evaluation campaign | `cancel_evaluation_campaign` with `campaignId` | Inspect `get_evaluation_campaign` for a terminal outcome and child cleanup. |
+
+- A workflow stop defaults to `terminate`. `interrupt` asks for a cooperative
+  pause. `purge` also requests removal of runtime history. `reset` can remove
+  state without terminal confirmation. Reserve destructive recovery for a
+  known owner and scope whose history can be discarded.
+- HTTP 202 or `stopping` means the request was accepted. Wait for confirmation
+  before reporting closure. Verify workspace retention and run outcome
+  separately. A 404 can mean a missing scoped resource or a reaped host.
+- Follow the parent execution for workflow children. On
+  `active_development_run_session` or `coordinator_owned`, inspect the
+  indicated owner and use its control. The independent stop is available
+  after a DevelopmentRun releases the session.
+- For an eligible terminal dynamic script, resume after editing in the UI
+  or API. Unchanged calls reuse completed journal entries. Changed or lost
+  calls can run again. Workflow MCP has no `resume_workflow_execution` tool.
+- Tool availability depends on the caller. A workflow stop requires
+  `workflow:execute` and is suppressed in script-spawned sessions. If a
+  deployment changed the tool list, reconnect the client and recheck scope.
+- When paging `trace_search_spans`, keep filters and limit fixed. If the
+  server rejects a cursor, follow its suggested restart without that cursor.
+  Check access before retrying a missing or inaccessible trace.
 
 ## Traps
 
-- **Dapr `1.19+` (`1.19.2` / `1.19.2-wfb.1`) `WORKER_CAPABILITY_STATEFUL_HISTORY`
-  cache trap (`D1026`):** Python workflow workers must set
+- Check the target sidecar and `stacks/docs/dapr-runtime-invariants.md`.
+  The injector default, workflow worker image and preview version have
+  separate owners. For Dapr `1.19+`, Python workflow workers must set
   `disable_stateful_history=True` or Dapr's stateful-history cache can diverge
   across replays/restarts. Verify that flag on any Python worker exhibiting
   unexpected replay or history-cache failures after a Dapr sidecar bump.
@@ -310,9 +321,9 @@ running, and read the return dict from `wfstate_state` afterwards.
 - `read_session_events` (event_log strategy, exempt from tool narrowing) lets
   the agent recover pre-compaction context itself; under `compaction` it is
   hidden and denied.
-- Dapr state surgery (`DELETE FROM wfstate_state` + restart) is break-glass
-  only, per `docs/dapr-workflow-purge-runbook.md`; the Lifecycle Controller
-  cascade with purge-force is the vetted path.
+- Preserve the execution and child IDs, timestamps and trace if cleanup
+  stalls. Follow `docs/dapr-workflow-purge-runbook.md` through the owning
+  control. Avoid direct Dapr deletes, database edits and Scheduler resets.
 
 ## Never Do
 
@@ -329,7 +340,8 @@ running, and read the return dict from `wfstate_state` afterwards.
   goal is a roll proof; replay order can diverge from persisted history on
   pre-marker runs.
 - Never judge a run by Dapr `runtimeStatus`.
-- Never reuse a deterministic instance id without `purge`/`reset` closure.
+- Confirm the parent and every descendant have closed before reusing a
+  deterministic instance ID. Resolve conflicting evidence through the owner.
 
 ## Canonical Sources
 

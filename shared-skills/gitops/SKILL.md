@@ -306,7 +306,7 @@ the older `Task-update-stacks-image` and standalone pointer workflow are retired
 | Roll the `*-executor-py-sandbox` pins                    | `{claude,codex,google}-executor-py-sandbox` feed both the Tier A warm shared executor harnesses (`claude-executor-harness` `2/2` HA + PDB on dev, `codex-executor-harness`, `google-executor-harness`, configured with 16 MiB gRPC message limits per `stacks#19205`) and the BFF `AGENT_RUNTIME_*_EXECUTOR_DEFAULT_IMAGE` per-session/team defaults; wait for `rollout status` on the affected `*-executor-harness`, `workflow-orchestrator`, and `workflow-builder` before a live proof |
 | Operate Agent Substrate `v1.1.0` hands, tags, or GC      | Use `agent-substrate` (`ate-system`, `WorkerPool/gvisor-dev` `5/5`, `CronJob/substrate-gc`) |
 | Deliver a Kiota generated action                         | Use `generated-actions` for package authoring and promotion; then prove the reviewed Workflow Builder package, seed hook, `kiota-mcp` / `generated-action-runtime` image pins, hydration/promotion, live catalog row, and one credential-reference execution |
-| Triage a run start refused `409 instance_conflict_live`  | Compare the durable instance against its execution row: the instance is live while the row reads terminal. Find the divergence; `WORKFLOW_ALLOW_DESTRUCTIVE_ID_REUSE=true` is a rollback lever, not a fix |
+| Triage a run start refused `409 instance_conflict_live`  | Compare the owning service’s instance and child states with the terminal row. Preserve replay history and confirm closure through the owning control before reusing an ID. See `agent-session-recovery`. |
 | Diagnose Tailscale exposure                              | Read the owning Ingress/LoadBalancer/ProxyGroup manifests, `docs/tailscale-naming.md`, and `policy.hujson`; identify device versus service-host ownership first |
 | Recreate a cluster                                       | Use `cluster-desired-state`                                                                                                                                     |
 | Operate a preview vCluster                               | Use `preview-environments`                                                                                                                                     |
@@ -365,11 +365,12 @@ bulk-sync or restart unrelated controllers to hide the first causal error.
   DB-fallback mode makes it a second direct-Postgres writer that bypasses the
   projection fence. Environments that set nothing inherit the base ConfigMap, so
   the base value is the one that matters.
-- The Dapr control plane is versioned per target, not fleet-wide. The shared base
-  carries the host control plane (including Dapr `1.19.2-wfb.1` sidecar admission
-  checked in `call-contract-dapr.ts`) and preview vClusters carry their own chart pin
-  (asserted by `scripts/gitops/validate-preview-vcluster-surface.sh`, which must
-  move in the same change). Never state a fleet version from one target's manifests.
+- Read `docs/dapr-runtime-invariants.md` and the target sidecars. The host
+  control plane, patched workflow worker image and preview vCluster chart
+  have separate pins. Check the allowlist in Workflow Builder’s
+  `src/lib/server/application/adapters/call-contract-dapr.ts` for each
+  caller image. Keep `scripts/gitops/validate-preview-vcluster-surface.sh`
+  aligned with any preview chart change.
 - Runtime selection comes from the workflow-builder runtime registry and live
   deployment env, not from a remembered pod label.
 - On dev, `CronJob/substrate-gc` (sync wave `70`, every 15m -> `POST
