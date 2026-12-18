@@ -1,4 +1,4 @@
 interface:
   display_name: "Evaluations"
-  short_description: "Operate canonical agent evaluation campaigns on dev."
-  default_prompt: "Use $evaluations to operate a Harbor evaluation campaign on dev, including SWE-bench, and verify its admission, scores and cleanup."
+  short_description: "Check saved workflows and operate evaluation campaigns."
+  default_prompt: "Use $evaluations to verify the workspace and compatible saved workflow before publishing a Harbor evaluation on dev. Check subject readiness, admission, scores and cleanup."

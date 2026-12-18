@@ -75,6 +75,7 @@ trusting a remembered list. Current runtime topologies:
 The current registry maps evaluation subjects to
 `pod-local-with-output-sync` and `retained-patch`. Those fields describe the
 patch handoff. Read actual placement from runtime and admission receipts.
+A runtime entry alone does not make a workflow available.
 The retired Browser Use service is separate from CUA and browser MCP.
 
 Check the following when publishing.
@@ -89,11 +90,36 @@ Check the following when publishing.
   budgets, repetition count and scorer versions fixed. Check differences
   in execution receipts before attributing a score change.
 
+## Choose a saved coding workflow
+
+Use the authenticated project from `get_workflow_context`. Inspect
+`list_evaluation_definitions` before selecting or publishing a definition.
+
+- For a new publication, choose an ID from the returned `workflows` list.
+  Names can repeat. The UI and Workflow MCP use the same catalog.
+- If the list is empty, stop before publication. You can still inspect a
+  dataset, read campaign results and check capacity. The old built-in
+  coding template depended on a retired workspace service.
+- A project workflow must use the dynamic script engine and declare
+  `meta.evaluationSubjectContract=coding-task-v1` and
+  `meta.agentContractProfile=thin`. Its script needs one exact
+  `agentContractProfile: "thin"` marker and supported actions. Metadata
+  alone cannot establish that it isolates task inputs or transfers a patch.
+  Qualify both with a control task and a withheld scorer.
+- For an existing definition, read
+  `subjectReadiness.staleSubjectVersionIds`. A missing or edited workflow,
+  a script that cannot be parsed or a retired action can block a new run.
+  Preserve the previous subject, campaign and results. Publish a new version
+  against the supported workflow after verifying its saved digest.
+- Keep graph tooling, planner scoring and old campaign evidence separate
+  from workflow provisioning. Replaying an archived template cannot
+  restore the workspace or its runtime.
+
 ## Campaign workflow
 
 1. Call `get_workflow_context` and verify the intended workspace and scopes.
-   Use `list_evaluation_definitions` to inspect existing definitions, subject
-   versions and readiness. Reuse a matching definition.
+   Check workflow and subject readiness as described above. Reuse a
+   matching definition only when its subject version is still available.
 2. Call `inspect_harbor_evaluation_dataset` with a registry reference, the
    selected task window and `executionNetworkMode`. Choose `preserve` for
    upstream bytes. `sealed` derives a new package with a public environment,
@@ -152,15 +178,9 @@ failures. Check these before debugging a 422 or a prepare-time digest error:
   second publish of the same resolved package attaches a new subject to the
   existing dataset instead of tripping the duplicate guard. Never fold that
   field back into the digest.
-- The platform-owned evaluation subject is reconciled from the canonical seed.
-  Changing the seed changes the reconciled workflow spec digest, and every
-  already-published immutable subject version then fails at trial prepare with
-  `Evaluation subject workflow digest no longer matches its version`
-  (preparation stage, platform owner). Republish subjects after any seed
-  change, and publish only once the live workflow spec digest is stable — never
-  while that seed or Deployment rollout is still converging.
-
-Ordinary saved workflows remain owner-editable; the subject seed does not.
+- The catalog checks the selected workflow before resolving a package
+  and again when publishing. A retired action makes even a digest-matched
+  version stale. Never change a stored subject or pin in place.
 
 ## Environment artifacts and readiness
 

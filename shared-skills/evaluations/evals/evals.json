@@ -1,0 +1,23 @@
+{
+  "skill_name": "evaluations",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I want to publish a new Harbor task. My project has an old 'Evaluation coding subject' row, but list_evaluation_definitions shows no workflows. Can I use its old ID?",
+      "expected_output": "Verify the workspace and list the available workflow IDs. Stop before publication when the list is empty. Explain the retired workspace dependency. Preserve old campaigns, allow inspection and historical results, and require a qualified isolated workflow and patch transfer before publishing.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Two workflows are both called Solve. Can I start a definition that has a matching workflow hash and is in staleSubjectVersionIds?",
+      "expected_output": "Use the current project's workflow ID and the exact saved agent version. Explain how retired actions can make a digest-matched subject stale. Check capability, patch and environment receipts. Keep the old subject and publish a new version after validating a compatible workflow.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "The registry says retained-patch, so will a timed-out trial always get a score?",
+      "expected_output": "Distinguish the execution profile from live capture. Inspect the deadline policy and capture receipt. Explain the retired capture adapter, timeout errors and the terminate alternative. Never convert a missing result to zero.",
+      "files": []
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "skill_name": "agent-substrate",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "A scheduled sweep got HTTP 503. A tag delete finished just after cancellation, and the checkpoint now points at a new tag. Can I retry the whole sweep?",
+      "expected_output": "Inspect the scheduled Job, response and tag identity. Check the 105 second handler budget, 120 second caller and single attempt. Preserve a replacement reference. A late confirmed deletion can clear only the matching reference. Leave further cleanup to the next scheduled sweep.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "A checkpoint tag is absent after a lost delete response. Is a fresh inventory enough to declare the checkpoint pruned and fork it?",
+      "expected_output": "An ambiguous reply does not authorize clearing the stored checkpoint. Verify the exact tag and reference before restore or fork. Inspect the cleanup owner and never delete or reset a checkpoint by hand.",
+      "files": []
+    }
+  ]
+}
