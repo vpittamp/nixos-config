@@ -1,6 +1,6 @@
 ---
 name: workflow-builder
-description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, AI Author, Ask the trace, action catalog, MCP Studio, ToolHive, personal and workspace accounts, explicit MCP connection IDs, Lab tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
+description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, AI Author, Ask the trace, action catalog, credential stores, API credentials, MCP Studio, ToolHive, personal and workspace accounts, explicit MCP connection IDs, Lab tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
 ---
 
 # Workflow Builder
@@ -24,9 +24,9 @@ explicit Python work also uses `dapr-agent-harness`. Hands run on **Agent
 Substrate `v1.1.0`** gVisor actor microVMs (`ate-system` `WorkerPool/gvisor-dev`
 `5/5`, reached over SPIFFE mTLS via `atenet-router:443`) for `dapr-mastra`,
 `dapr-agent-py`, and `shared-harness-substrate` executor runs (such as Opus 5.5
-reviews on `claude-executor-harness` `2/2` HA), or pod-local executor sandboxes
-for writable DevelopmentRuns (with shell-free Tier A shared harnesses under
-`runtimeIsolation: "auto"`). CUA and browser adapters that cannot separate their
+reviews on `claude-executor-harness` `2/2` HA), or pod-local workspaces
+on dedicated executors. For writable DevelopmentRuns, inspect the saved
+session to identify its workspace actor or dedicated executor. CUA and browser adapters that cannot separate their
 loop from their tools are `per-session-pod` capability exceptions, never a
 fallback. OpenShell (`openshell-shared`), `sandbox-executor` (`dapr-agent-py-local`,
 `dapr-mastra-local`), and `services/cli-agent-py` (`claude-code-cli`, `codex-cli`,
@@ -60,6 +60,10 @@ Call `get_workflow_context`, then `lab_catalog` with `{"view":"mcp"}`.
 The workspace maps to the owning project. Choose an explicit ID for the
 execution user. Personal accounts stay private even on shared agents.
 Use `allowedTools` on create and `tools` in Lab. An empty list grants nothing.
+
+For repository secrets, generated actions or a rotation, read
+[Credential stores and API credentials](references/credentials.md). Use
+**Integrations** for app accounts used by workflow actions.
 
 ## Author a workflow
 
@@ -116,16 +120,10 @@ Kimi K3 unless the test targets provider-specific behavior. The script must
 name that published agent directly; do not restore inline `model`, `effort`,
 `agentType`, aliases, spreads, or computed agent authority.
 
-## Durable Executor Contract
-
-`services/cli-agent-py` (`claude-code-cli`, `codex-cli`, `agy-cli`, `kimi-code-cli`,
-`claude-code-cli-glm`) is **RETIRED** (`#6223`/`#6232`/`#6235`). Use the
-conformance-verified CNCF Apache-2.0 Dapr durable executors
-(`claude-executor-py`, `codex-executor-py`, `google-executor-py`); read
-`references/native-cli-runtime-contract.md` for auth, `preview_broker`, and
-DevelopmentRun invariants.
-
 ## Host Modes and Where Tools Run
+
+Read [the executor contract](references/native-cli-runtime-contract.md) for
+model authentication, preview egress and source delivery.
 
 `hostMode` in `services/shared/runtime-registry.json` fixes where the loop and
 the tools run (`docs/harness-host.md`):
@@ -134,7 +132,7 @@ the tools run (`docs/harness-host.md`):
 | --- | --- | --- | --- | --- |
 | `harness` + `agent-substrate` (`dapr-mastra`, `defaultRuntimeId` for interactive drafts/Agent Lab) | replicated `dapr-mastra-harness` (`85s` drain) | per-session gVisor Agent Substrate actor microVM (`ate-system` `WorkerPool/gvisor-dev`; brain-only sessions stay zero-actor) | Dapr invoke to harness; SPIFFE mTLS via `atenet-router:443` | provider/platform keys stay with harness; zero-secret GitHub egress via `atenet-egress` `wfb` `:50051` mTLS `FetchSecret`; previews route over `preview-runtime-egress:7000` (`#5794`) |
 | `harness` + `agent-substrate` (`dapr-agent-py`, `legacyDefaultRuntimeId`) | static-app-id `dapr-agent-harness` Deployment (2 replicas, PDB) | per-session gVisor Agent Substrate actor microVM (Golden Repo Tag CoW `~8.65s` boot) | Dapr invoke to harness; SPIFFE mTLS via `atenet-router:443` | actors hold zero platform/provider keys; GitHub egress via `atenet-egress` `wfb` `:50051`; previews route over `preview-runtime-egress:7000` (`#5793`) |
-| `per-session-pod` / Tier A harness / `shared-harness-substrate` / Tier B `team` (`{claude,codex,google}-executor-py`) | Tier A `*-executor-harness` (`claude-executor-harness` `2/2` HA + PDB), or per-session/team `agent-host-<gen>` Sandbox pod | gVisor Substrate Actor Hand (`shared-harness-substrate`, e.g., Opus 5.5 reviews), MCP/browser-only (0-Sandbox Tier A `runtimeIsolation: "auto"`), or pod-local workspace (DevelopmentRuns) | Dapr invoke (`sharedHarnessAppIdConfigKey`) for Tier A; SPIFFE mTLS via `atenet-router:443` for Substrate Hands; pod IP `:8002` for `agent-session-*` | dev: default `authMode: "user_subscription"` via `cliAuth` (Tier A uses ephemeral `executor-auth` broker) or `"api_key"`; preview: auto-defaults to zero-credential `"preview_broker"` (`preview-runtime-egress:7000`, `#5781`/`#5792`) |
+| Durable executors (`{claude,codex,google}-executor-py`) | Tier A `*-executor-harness`, dedicated `agent-host-<gen>` or Tier B team pod | Agent Substrate actor with `shared-harness-substrate`, Tier A without shell, or a checkout local to the pod | Dapr invoke on the harness, SPIFFE mTLS via `atenet-router:443` for the actor, pod IP at port 8002 for dedicated sessions | Shared harnesses fetch user OAuth per turn via `executor-auth`. Dedicated pods can opt into `api_key`. Previews default to `preview_broker`. |
 | `per-session-pod` (`cua-agent-py`, `cua-browser-agent-py`) | `agent-host-<gen>` Sandbox pod | same pod | dedicated `agent-session-*` app-id by pod IP `:8002` | loop and tools share pod secrets (`cua-agent-py` & `browser-use-agent` route over `preview-runtime-egress:7000` in previews, `#5793`/`#5795`) |
 
 ### Durable Executor Runtimes & Substrate Integration
@@ -143,7 +141,7 @@ Built on CNCF Apache-2.0 `dapr-agents==1.1.1` (`AgentExecutorBase`) +
 `dapr[workflow]==1.19.0` + shared `services/shared/executor_host/`:
 
 - **Auth & preview egress:** dev defaults to `authMode: "user_subscription"`
-  (`cliAuth`, API keys stripped) with opt-in `"api_key"`. Inside previews
+  (`cliAuth`, API keys stripped). Dedicated pods can opt into `"api_key"`. Inside previews
   (`PREVIEW_RUNTIME_EGRESS_URL`), durable executors auto-default to
   **`authMode: "preview_broker"`** (`#5781`/`#5792`/`#5795`): inert
   `preview-broker-inert` -> `http://preview-runtime-egress.workflow-builder.svc.cluster.local:7000`
@@ -154,18 +152,15 @@ Built on CNCF Apache-2.0 `dapr-agents==1.1.1` (`AgentExecutorBase`) +
   ephemeral `executor-auth`) serves 0-Sandbox shell-free turns and
   `shared-harness-substrate` sessions paired with gVisor Agent Substrate Actor
   Hands (`#6222`/`#6239`); Tier B `podSharing: "team"`/`"execution"` co-locates
-  teammates; writable DevelopmentRuns use per-session `*-executor-py-sandbox`.
+  teammates. Writable DevelopmentRuns can also use a workspace actor on a
+  shared harness. Match the saved session to its actor or dedicated pod before
+  inspecting the checkout.
   Brain-only preview `dapr-mastra`/`dapr-agent-py` sessions stay zero-pod.
 - **Continuity & guardrails:** `DaprSessionStore` (`agent_py_state`, atomic A/B
   slot swap `#5633`, 14-day TTL `EXECUTOR_TRANSCRIPT_TTL_SECONDS`, `#5637`),
   `continue_as_new()` rollover (`#5634`), second-strike `max_approval_rounds`
   (`#5637`), native Substrate checkpoints (`SyncSuspendActor` + `CreateTag`,
   `#6225`/`#6229`/`#6237`) or S3 checkpoints (`#5608`), and allowlisted `Skill`.
-- **Retired (never restore or adapt):** `openshell`, `openshell-agent-runtime`,
-  `openshell-shared`, `sandbox-executor` (`dapr-agent-py-local`,
-  `dapr-mastra-local`, `#6208`/`#6218`), `cli-agent-py` (`claude-code-cli`,
-  `codex-cli`, `agy-cli`, `#6223`/`#6235`), `shared-pool`,
-  `agent-runtime-pool-*`, and `dapr-agent-py-harness` (`#1970`).
 - **Transport & tracing (`session-host-transport.ts`):** dedicated
   `agent-session-*` pods use pod IP `:8002`; harnesses use Dapr invoke;
   Substrate hands use SPIFFE mTLS via `atenet-router:443`. `call_llm` spans

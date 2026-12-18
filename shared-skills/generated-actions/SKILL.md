@@ -1,6 +1,6 @@
 ---
 name: generated-actions
-description: "Create, validate, save, promote, or debug Workflow Builder generated actions backed by Kiota and OpenAPI. Use for thin gen/* operations, composite typed-client actions, kiota-mcp package handles, save_generated_action, generated-action runtime/proxy behavior, source seeding, and DevelopmentRun promotion. Use workflow-builder to call an existing catalog action and gitops for persistent delivery proof."
+description: "Create, validate, save, promote, or debug Workflow Builder generated actions backed by Kiota and OpenAPI. Use for thin gen/* operations, composite typed-client actions, kiota-mcp package handles, save_generated_action, generated-action API credentials and rotation, runtime/proxy behavior, source seeding, and DevelopmentRun promotion. Use workflow-builder to call an existing catalog action and gitops for persistent delivery proof."
 ---
 
 # Generated Actions
@@ -39,6 +39,17 @@ that calls the action before saving it.
 | One OpenAPI operation | Thin action: package deterministically with `kiota_package_action`; no coding agent or DevelopmentRun is needed. |
 | Compose several typed client calls | Composite action: use a canonical DevelopmentRun, `kiota_generate`, `kiota_package_composite`, live verification, catalog save, source capture, and `promote_run_to_pr`. |
 | Diagnose image, pin, seed, or live runtime drift | Use `gitops` after identifying the generated-action boundary that failed. |
+
+## Authorize a generated action
+
+Follow the `workflow-builder` skill's `references/credentials.md` for store
+scope and rotation. Start with `get_workflow_context`. Call
+`credentials_list` with the saved action's `actionSlug` and optional `version`.
+Check host, scheme, active status and required scopes. Use the compatible
+API credential's `externalId` as `connection` in a generated tool or action
+call and as `credential` in a Lab `add_action` mutation. A successful read-only
+`credentials_verify` probe applies to its tested operation. Check the target
+action's own scopes before calling it.
 
 ## Thin Action
 
