@@ -1,14 +1,14 @@
 ---
 name: evaluations
-description: "Build, run, inspect, or debug Workflow Builder evaluation campaigns on dev, including native datasets, immutable subjects, frozen runtime topology, scorers, SWE-bench official harnesses, Harbor task/verifier adapters, DSPy offline optimization inputs, provenance, cancellation, and cleanup. Use kubernetes-capacity for shared Kueue or physical-capacity policy and gitops for image delivery."
+description: "Publish, run, inspect, compare or debug Workflow Builder evaluation campaigns on dev. Use for Harbor task packages including SWE-bench, subject versions, scorers, provenance, DSPy offline inputs, timeouts and cancellation. Use kubernetes-capacity for admission policy and gitops for image delivery."
 ---
 
 # Evaluations
 
-Use the canonical evaluation control plane on `dev`. SWE-bench and Harbor are
-catalog/environment/scorer adapters, not separate products or coordinator
-stacks. Historical benchmark and first-generation evaluation rows are
-throwaway after the full cutover; do not restore their APIs or runtime paths.
+Use Evaluations on `dev` for all new campaigns. Publish SWE-bench tasks
+through Harbor. Preserve historical suites, instances, environment build
+records, artifacts and execution history. Keep the old benchmark launcher,
+coordinator, evaluator builds and standalone image pipelines retired.
 
 Resolve the current workflow-builder/stacks source, runtime registry, desired
 images, rendered manifests, and live capacity before using a model, version,
@@ -61,28 +61,23 @@ trusting a remembered list. Current runtime topologies:
   `workspaceBackend: agent-substrate`). The LLM loop runs on the replicated
   `dapr-mastra-harness` Deployment and tools run in a per-session gVisor Agent
   Substrate actor microVM (`ate-system` `WorkerPool/gvisor-dev`).
-- `dapr-agent-py` — `legacyDefaultRuntimeId`, `benchmarkEligible: true`
+- `dapr-agent-py` — `legacyDefaultRuntimeId`
   (`hostMode: harness`, `workspaceBackend: agent-substrate`). The LLM loop runs
   on the replicated `dapr-agent-harness` Deployment and tools run in a
   per-session gVisor Agent Substrate actor microVM, with no per-session Kueue
   pod.
 - `claude-executor-py`, `codex-executor-py`, `google-executor-py` —
-  conformance-verified durable executors (`hostMode: per-session-pod`,
-  workspace `pod-local`) with standing Tier A warm shared harnesses
-  (`claude-executor-harness` `2/2` HA, `codex-executor-harness`,
-  `google-executor-harness` via `sharedHarnessAppIdConfigKey`) for shell-free
-  `runtimeIsolation: "auto"` turns or `shared-harness-substrate` hands.
-- CUA/browser descriptors (`cua-agent-py`, `cua-browser-agent-py`,
-  `browser-use-agent`) — `hostMode: per-session-pod`, a declared capability
-  exception for a CUA device or browser sidecar.
+  durable executors with per-session pods and shared harness routes. Confirm
+  each route and isolation choice against the deployed registry and receipt.
+- `cua-agent-py` and `cua-browser-agent-py` declare device or browser
+  requirements. Check subject eligibility before promising an evaluation.
 
-The former `openshell-shared` backend, `sandbox-executor` (`dapr-mastra-local`,
-`dapr-agent-py-local`), `services/cli-agent-py` (`claude-code-cli`, `codex-cli`,
-`agy-cli`), `shared-pool` host mode, `agent-runtime-pool-*` workloads, and the
-`dapr-agent-py-harness` alias are retired. Do not reintroduce those names or
-infer physical topology from a runtime id, app id, env var, or pod name.
+The current registry maps evaluation subjects to
+`pod-local-with-output-sync` and `retained-patch`. Those fields describe the
+patch handoff. Read actual placement from runtime and admission receipts.
+The retired Browser Use service is separate from CUA and browser MCP.
 
-Two consequences, both publish-time:
+Check the following when publishing.
 
 - The provider-budget observer app-id is derived from the runtime's `hostMode`
   and `mainContainerName` (`dapr-agent-py` harness descriptors resolve
@@ -90,32 +85,35 @@ Two consequences, both publish-time:
   to null) and is frozen with the profile. Changing a subject's topology
   requires a republish; editing a live runtime never re-points an
   already-published subject.
-- Comparing topologies means republishing the subject **alone**. Attach the new
-  subject version to the SAME immutable dataset, task, and scorer versions, so
-  the only difference between the two campaigns is the subject. Only then does
-  a difference in outcome belong to the topology. Identical outcomes across
-  topologies on the same sealed windows are the expected, correct result — not
-  a null finding — and a divergence is a topology defect worth escalating.
+- To compare topologies, vary the subject and keep the dataset, task,
+  budgets, repetition count and scorer versions fixed. Check differences
+  in execution receipts before attributing a score change.
 
 ## Campaign workflow
 
-1. Define the question and distinguish subject quality, runtime correctness,
-   capacity, environment preparation, and scorer correctness.
-2. Publish a versioned dataset, immutable subject version, and scorer versions.
-   Native, SWE-bench, and Harbor imports must normalize into the same records.
-3. Confirm task environments are linux/amd64, digest-pinned, and `ready` with a
-   validation receipt. Builds are separate hub work; campaigns never build an
-   image in-band.
-4. Inspect `/workspaces/<slug>/capacity/debug`. Requested concurrency is only a
-   ceiling; fresh exact-shape quota/cohort and physical-headroom evidence decides
-   each shard. Stale observer data must park and retry.
-5. Start through the Evaluations UI or authenticated canonical API. Do not
-   create, repair, or terminalize rows with SQL.
-6. Follow campaign lineage, trial ordinary workflow/session, Kueue Workload or
-   TaskRun, scorer completion, artifacts, and terminal outcome.
-7. Verify exact task/subject/repetition coverage, immutable digests, model,
-   runtime and topology identity, scores, scorer/harness provenance, and
-   resource cleanup.
+1. Call `get_workflow_context` and verify the intended workspace and scopes.
+   Use `list_evaluation_definitions` to inspect existing definitions, subject
+   versions and readiness. Reuse a matching definition.
+2. Call `inspect_harbor_evaluation_dataset` with a registry reference, the
+   selected task window and `executionNetworkMode`. Choose `preserve` for
+   upstream bytes. `sealed` derives a new package with a public environment,
+   no-network agent and public verifier. Review required capabilities.
+3. With `workflow:write`, call `publish_harbor_evaluation_definition` with
+   the same input, `workflowId`, `agentId` and the exact `agentVersion`.
+   Confirm `deadlinePolicy` and record the new IDs and digests.
+4. Check linux/amd64 image digests, validation receipts and
+   `/workspaces/<slug>/capacity/debug`. Requested concurrency is a ceiling.
+   Admission requires fresh quota and physical headroom. A deferred start
+   is durable intent. Do not launch a duplicate.
+5. With `workflow:execute`, call `launch_evaluation_campaign` with the
+   definition ID, subject version IDs and a bounded concurrency ceiling.
+   Use `list_evaluation_campaigns` and `get_evaluation_campaign` to follow
+   the ordinary workflow, trial, scorer, evidence and cleanup.
+6. Use `cancel_evaluation_campaign` for the whole tree. Confirm terminal
+   outcome and cleanup. `retry_evaluation_failures` creates a fresh campaign
+   for retryable infrastructure failures. Never rewrite a score or edit rows.
+   Read tools require `workflow:read`. Script-spawned sessions suppress the
+   write and execute tools.
 
 Campaigns also appear in unified Runs. Use the campaign detail for frozen
 snapshot, capacity arithmetic, campaign score/performance analytics,
@@ -186,81 +184,29 @@ failed launch, or a BFF restart leaves nothing polling.
   goes terminal, so the TaskRun is a short forensic window and never the
   record. A missing TaskRun is not a lost validation.
 
-## SWE-bench
+## SWE-bench and other Harbor tasks
 
-- Freeze the Hugging Face dataset to a revision.
-- Treat each imported `offset`/row-count window as a distinct immutable dataset
-  version. Re-importing another window must not reuse the project/name/version
-  identity or attach cases to an older subset.
-- Resolve the official `swebench/sweb.eval.x86_64.<instance>` Docker Hub image
-  to its linux/amd64 platform digest; do not launch from `latest`.
-- Validate the current sandbox compatibility contract from source: default
-  non-root `sandbox` user/group, `HOME=/sandbox`, writable `/sandbox/.git`,
-  Python, Git, POSIX shell, `ip`, `getent`, and `rg`. A compatibility wrapper
-  seeds the official `/testbed` checkout into the native `/sandbox` workspace
-  without removing image-baked ignored artifacts. If the source image fails,
-  the expected path is a separate minimal hub-built compatibility image; never
-  modify the image during campaign execution.
-- Require exact-ready artifact coverage before start.
-- Require hermetic outbound-default-deny egress policy on subject workspaces
-  (OpenShell is retired; isolated subject hands run on Agent Substrate `v1.1.0`
-  with declarative `EgressPolicy` enforced by `atenet-egress`). Inference and
-  the official harness run outside that sandbox, so the checkout needs no source
-  host, package registry, or model-provider access.
-- Prove hermeticity on a canary by attempting a bounded request to the task's
-  public source host from the subject workspace. Any successful source lookup,
-  including reference-code access through `raw.githubusercontent.com`,
-  contaminates the result: cancel the campaign, discard its scores, correct the
-  policy boundary, and rerun from a fresh immutable trial.
-- Each harness step must declare ephemeral-storage requests and limits. Keep
-  every container within the namespace LimitRange ratio so Kueue can account
-  the materialized TaskRun instead of losing it at pod admission.
-- Treat official harness output as the resolution authority. An empty patch is
-  a valid subject outcome, not automatically infrastructure failure.
-- A useful canary proves ordinary dynamic-script inference, official verifier
-  scoring, immutable environment provenance, terminal lineage, and cleanup.
-
-## Harbor
-
-The Harbor anti-corruption adapter converts a versioned task bundle into the
-native catalog. Shared-image verifiers run in the task image; a separate
-verifier image must be digest-pinned and receives only the declared artifact
-boundary. Require canonical `reward.json`/`reward.txt`, logs, and provenance;
-Harbor containers do not own campaign state or retries.
-
-**Verifier execution.** Scoring runs against the RETAINED workspace rather than
-replaying a captured patch whenever the trial qualifies (`harbor`, verifier
-`environmentMode: shared`, and an ordinary-workflow shared-workspace claim
-admitted by `resolveHarborVerifierExecution`). Otherwise patch replay stays the
-plan by typed reason (`not-harbor`, `separate-verifier-image`,
-`no-retained-sandbox-claim`, or `workspace-topology-not-shared`); pod-local
-runtimes only sync a patch artifact, so they never qualify. Read the mode from
-the scorer provenance (`verifier.execution`) before interpreting any Harbor score.
-
-**Substrate GC protection (`wfb#6242`):** `POST /api/internal/substrate/gc`
-(driven every 15m by `CronJob/substrate-gc`) reads `workflow_workspace_sessions`
-and `benchmark_run_instances` and fails closed — active benchmark/evaluation
-actors and pinned checkpoint/workspace tags are never reaped mid-trial (see
-`agent-substrate`).
-
-That distinction is the triage rule: with `verifier.execution =
-retained-sandbox`, a reward of 0 alongside a real test failure is a genuine
-subject failure. Do not reopen it as an infrastructure defect and do not
-attribute it to lost workspace state — that failure mode is closed on this
-path. A missing or unparseable `reward.json` is still a scorer fault.
-
-The tests bundle is injected only after the subject reaches terminal, so the
-subject can never read the verifier. Workspace retention is derived, not
-hand-configured: the subject receives only a retention flag and a TTL backstop
-(agent timeout plus verifier timeout plus cleanup grace). Scorer-stage cleanup
-deletes the sandbox as soon as the score is durable, so a retained sandbox
-outliving a durable score is a cleanup defect, not a safety margin.
-
-An agent deadline is a policy, not automatically a lost trial: a definition
-whose task config sets `executionBudget.onDeadline: verify-partial` captures
-the workspace at the deadline and still scores it. Definitions without a valid
-budget keep the historical `terminate` behaviour, so read the frozen definition
-before calling a timed-out trial unscoreable.
+- Freeze the registry reference, window, network mode, content digests,
+  source revision and environment receipt. Confirm the official SWE-bench
+  harness and image when comparing against official results.
+- Follow the evaluation artifact manager's readiness receipts for source
+  validation, optional hub `evaluation-environment-compatibility-build`
+  and dev validation. Preserve ignored image-baked dependencies.
+- Check actual egress evidence before declaring a sealed run hermetic.
+  Treat a successful public-source lookup by the subject as contamination.
+  Preserve the evidence, exclude the result and investigate before rerunning.
+- Keep tests, verifier commands, solutions and credentials behind the scorer
+  boundary. Inspect `verifier.execution`, logs, reward files and provenance.
+  Current subjects use patch replay. A shared image alone does not transfer
+  installed packages or the whole filesystem. A missing or malformed reward
+  differs from a valid zero reward.
+- The default `verify-partial` attempts capture before scoring a timeout.
+  The production capture port still uses the retired OpenShell adapter.
+  Check for a real capture receipt. Failed capture produces a subject
+  timeout error. Choose `terminate` at publication for cleanup without scoring.
+- Confirm execution-scoped cleanup, Kueue release and retained results.
+  For actor collection see `agent-substrate`. The old benchmark tables no
+  longer protect actors. Never remove a live session or a pinned checkpoint.
 
 ## DSPy
 
@@ -279,17 +225,11 @@ offline batch activity, not a Dapr workflow scheduler.
 
 ## Cancellation and terminal truth
 
-Cancel the campaign through its owner. The required order is harness cleanup,
-ordinary workflow lifecycle purge, confirmed absence/removal, then terminal
-trial/campaign/lineage writes. The cancellation reconciler retries abandoned
-requests using the same ports and leaves rows nonterminal while cleanup is
-pending.
-
-Evaluation trials are immutable and throwaway, so their lifecycle adapter uses
-`reset` for cancellation. If Dapr reports the workflow terminal but rejects
-purge with `actor is stalled`, the lifecycle controller may delete only the
-resolved, execution-scoped durable state; it must still reap the Sandbox and
-workspace before terminal rows are written. Do not emulate this with SQL.
+Use the campaign owner for cancellation. The lifecycle adapter handles the
+ordinary child, and the harness cleanup port handles verifier work. Check
+the terminal trial, campaign and lineage receipts after the resources are
+released. The reconciler retries abandoned cleanup. A reset of execution
+state must preserve stored results and evidence. Never emulate it with SQL.
 
 Dapr `COMPLETED` does not prove product success: a workflow can return an error
 envelope. Require the explicit terminal outcome and scorer evidence. Never
@@ -332,7 +272,7 @@ trial is a data-quality fault, not a zero observation.
 2. Environment artifact discovery/resolution/build/validation receipt, plus
    `waitingTaskCases` and `provenance.reconciliation` for anything in flight.
 3. Fresh capacity decision and Kueue admission condition.
-4. Trial ordinary workflow execution, session/Sandbox, frozen
+4. Trial ordinary workflow execution, session, workspace, frozen
    `executionProfile`, runtime image, and Dapr sidecar/workflow worker
    readiness.
 5. Subject output/patch and scorer plan.

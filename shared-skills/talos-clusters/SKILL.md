@@ -1,13 +1,14 @@
 ---
 name: talos-clusters
-description: "Operate PittampalliOrg Talos and Hetzner cluster infrastructure. Use for Talos node provisioning, dev worker resize, machine configuration, Kubernetes or Talos upgrades, HCloud failures, capacity validation, and node-level recovery. Use cluster-desired-state for a full hub/dev rebuild and gitops for application reconciliation after the nodes are healthy."
+description: "Operate PittampalliOrg Talos nodes in place. Use for machine configuration, Kubernetes or Talos upgrades, HCloud issues, evaluation capacity validation and node health. Keep all existing Hetzner server identities and prices. Use cluster-desired-state for fleet health and gitops for application reconciliation."
 ---
 
 # Talos Clusters
 
-Keep this skill at the infrastructure boundary: machines, Talos, Kubernetes,
-networking, storage prerequisites, and schedulable capacity. A complete fleet
-recreate belongs to `cluster-desired-state`.
+Preserve existing Hetzner server identities, types, locations and preferred
+pricing. Verify that an intervention is in place and pricing-neutral before
+proceeding. Stop if you cannot establish both. Read the current `stacks`
+`AGENTS.md` and `docs/cluster-operations.md` first.
 
 ## Source First
 
@@ -28,25 +29,21 @@ Crossplane claims and compositions are retired and are not a control surface.
 
 | Request                            | Owning path                                                                                              |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Recreate dev from scratch          | `cluster-desired-state` and `deployment/scripts/talos-hetzner/recreate-dev.sh`                           |
-| Provision or replace dev nodes     | `deployment/scripts/talos-hetzner/provision-spoke.sh`                                                    |
-| Install dev bootstrap dependencies | `deployment/scripts/talos-hetzner/bootstrap-spoke-deps.sh`                                               |
-| Recreate or repair hub machines    | `cluster-desired-state`, `deployment/scripts/recreate-hub.sh`, and the `talos-cluster` repo              |
-| Resize worker capacity             | Modify the imperative provisioner inputs and regenerate; do not patch a retired claim                    |
+| Review hub or dev recovery | Use `cluster-desired-state` and verify the existing machines |
+| Need more workers for evaluations or builds | Measure admission and workload capacity with `kubernetes-capacity` on the existing fleet |
 | Upgrade Kubernetes only            | Use a Talos-supported in-place Kubernetes upgrade after health and etcd backup checks                     |
 | Upgrade Talos                      | Use an in-place Talos image upgrade; verify compatibility before Kubernetes changes                       |
 | Add a system extension (gVisor)    | In-place `talosctl upgrade` to an Image Factory schematic; see "In-place system extension upgrade"        |
-| Validate benchmark capacity        | Use `kubernetes-capacity` for exact shapes, Kueue, observer, PSI, and dynamic concurrency                 |
+| Validate evaluation capacity | Use `evaluations` for campaign shape and `kubernetes-capacity` for Kueue, observer freshness, PSI and physical headroom |
 
 ## Change Workflow
 
 1. **Inspect health before mutation.** Capture nodes, Talos health, etcd health,
    pod placement, storage, Kueue queues, and active workloads.
-2. **Classify the change.** Separate machine replacement, Talos upgrade,
-   Kubernetes upgrade, worker-count change, and workload-capacity tuning. Do not
-   combine them without an explicit reason and rollback point.
-3. **Back up state.** Take an etcd snapshot for control-plane work and use the
-   target recreate path for product data. Confirm the backup can be read.
+2. **Classify the change.** Separate Talos and Kubernetes upgrades from
+   workload tuning. Document an in-place rollback point.
+3. **Back up state.** Take an etcd snapshot for control-plane work. Verify
+   product backups can be read without initiating a recreate.
 4. **Edit desired inputs.** Change scripts, patches, or checked-in config in a
    clean worktree. Keep credentials and generated machine secrets out of git.
 5. **Validate configuration.** Run the repository's render/config validation
@@ -102,8 +99,8 @@ raising a limit, verify:
 - Kueue ClusterQueue and LocalQueue quota and admitted workloads.
 - Sandbox plus agent-host composite request size.
 - Dapr workflow worker and sidecar readiness.
-- Evaluator parallelism and exact-ready image coverage.
-- Provider rate limits and active benchmark/resource leases.
+- Campaign concurrency and exact-ready image coverage.
+- Provider rate limits, active evaluation trials and resource leases.
 
 Use a small clean cohort first, prove cleanup returns active leases and
 workloads to zero, then increase one layer at a time. Record current evidence in
@@ -126,9 +123,9 @@ verification gate and confirm the target agent/Application view converges.
 
 ## Safety Rules
 
-- Require explicit user intent before deleting or recreating machines.
-- Never resize, reprovision, replace, or delete an existing Hetzner Cloud server
-  as part of a Talos, Kubernetes, Kueue, or CNI upgrade.
+- Do not resize, rebuild, reprovision, replace, delete or reset Hetzner
+  servers, attach installation ISOs or use recreate paths. Permission to
+  retire application data or build caches does not change this boundary.
 - Preserve etcd quorum and never upgrade all control-plane nodes together.
 - Do not mix Talos ISO replacement with an in-place Kubernetes upgrade.
 - Do not expose generated kubeconfig, talosconfig, machine secrets, or HCloud
@@ -139,7 +136,6 @@ verification gate and confirm the target agent/Application view converges.
 
 - `PittampalliOrg/stacks/deployment/scripts/talos-hetzner/`
 - `PittampalliOrg/stacks/deployment/scripts/{cluster-readiness.sh,cluster-health-check.sh}`
-- `PittampalliOrg/stacks/deployment/scripts/recreate-hub.sh`
 - `PittampalliOrg/talos-cluster/scripts/`
 - `PittampalliOrg/talos-cluster/patches/`
 - Current Talos and Kubernetes compatibility documentation

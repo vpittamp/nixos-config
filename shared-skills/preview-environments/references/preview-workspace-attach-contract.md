@@ -167,7 +167,7 @@ Shared across `attach_preview_workspace`, `pnpm preview:attach`, RefSeed, and
   - `google-executor-py` runs a pure-Python native Gemini `/v1beta/models/*`
     runner (`preview_broker_runner.py`) under Restricted PSS without spawning the
     `agy` binary (`#5795`).
-  - `dapr-mastra`, `dapr-agent-py`, `cua-agent-py`, and `browser-use-agent` also
+  - `dapr-mastra`, `dapr-agent-py` and `cua-agent-py` also
     route zero-credential over multi-protocol `preview-runtime-egress:7000`
     (`#5793`, `#5794`, `#5795`).
 - **Brain-only sessions in previews (post-Substrate cutover `#6218`):**

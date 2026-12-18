@@ -201,10 +201,10 @@ for the live set:
   - **Dedicated per-session pod** (`hostMode: per-session-pod`, writable builds
     and default isolation): one Kueue-admitted `*-executor-py-sandbox` Sandbox
     pod per session.
-- `hostMode: per-session-pod` (`cua-agent-py`, `cua-browser-agent-py`,
-  `browser-use-agent`): loop and tools share one Kueue-admitted Sandbox pod.
-  This is a declared capability exception, not a fallback, so harness pressure
-  never reroutes work here.
+- The two CUA runtimes, `cua-agent-py` and `cua-browser-agent-py`, use
+  `hostMode: per-session-pod`. The loop and tools share one Kueue-admitted
+  Sandbox pod. Account for shared Playwright browser actors separately.
+  Harness pressure never reroutes work to CUA.
 
 Retired host modes, queues, and runtimes (`ClusterQueue/interactive-workspace`,
 `openshell-shared`, `sandbox-executor` / `dapr-mastra-local` /
@@ -300,14 +300,13 @@ Then prove the live path:
   `CronJob/substrate-gc` actor/snapshot cleanup.
 - Use `preview-environments` for launch, sleep, wake, DevelopmentRun, and signed
   teardown actions.
-- Use `evaluations` for benchmark/evaluation campaign shape and launch.
+- Use `evaluations` for Harbor campaign shape and launch, including SWE-bench.
 - Use `gitops` to deliver capacity source changes and prove ArgoCD convergence.
 - Use `talos-clusters` for Kubernetes, Talos, node, and CNI upgrades.
-- Use `cluster-desired-state` only for an explicitly requested full-cluster
-  rebuild or recovery.
-- Never resize, reprovision, replace, or delete a Hetzner Cloud server during a
-  capacity audit or software upgrade. Those actions may change preferred
-  pricing and require separate explicit authority.
+- Use `cluster-desired-state` for in-place fleet recovery.
+- Keep existing Hetzner server identities, types, locations and pricing.
+  Do not resize, reprovision, rebuild, replace, reset or delete machines.
+  Tune admission and workloads on the existing fleet.
 - Never hand-edit generated manifests, bypass Kueue, delete Workloads owned by
   another controller, or use a quota increase as proof of schedulability.
 - Preserve unrelated work and use current `origin/main` worktrees for edits.

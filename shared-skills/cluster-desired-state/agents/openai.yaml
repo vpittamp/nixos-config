@@ -1,4 +1,4 @@
 interface:
   display_name: "Cluster Desired State"
-  short_description: "Rebuild and audit the active hub and dev clusters."
-  default_prompt: "Use $cluster-desired-state to plan, recreate, repair, or audit the requested cluster end to end."
+  short_description: "Recover and audit the active hub and dev clusters."
+  default_prompt: "Use $cluster-desired-state to audit or repair the requested cluster in place and verify workload recovery."

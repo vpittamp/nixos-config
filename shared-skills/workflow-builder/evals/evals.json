@@ -21,8 +21,8 @@
     },
     {
       "id": 4,
-      "prompt": "I attached an Outlook MCP connection to an agent, but the next session is silent. Debug it without exposing OAuth tokens.",
-      "expected_output": "Checks project MCP availability, per-agent allowed-tool narrowing, the piece-runtime service and no-port cluster URL, connection external-id linkage, newly launched Sandbox bootstrap config, and runtime MCP logs. It preserves reference-forwarded credentials and never prints, embeds, or copies OAuth plaintext.",
+      "prompt": "I set up a personal provider account in MCP Studio and shared my Lab agent. A coworker's workflow can't call the tools. Debug it without exposing credentials.",
+      "expected_output": "Confirm the caller with get_workflow_context. Resolve the workspace to the owning project, then check lab_catalog with view=mcp as the runner. A personal connection is available only to its owner. Use an approved shared account or the runner’s own ID and update the published selection. Inspect mcpResolutionError, warnings, grant and effective subset with get_agent_effective_config. Distinguish discovery, lastToolSuccess and verified identity. Confirm the pinned version and observed inventory. Keep credentials in Studio and leave app connections and browser autofill alone.",
       "files": []
     },
     {
@@ -45,8 +45,20 @@
     },
     {
       "id": 8,
-      "prompt": "My saved agent points at browser-use-agent and every dispatch fails with HTTP 409 saying the runtime is not conformance-verified. Also, a dapr-agent-py agent with compaction.autoCompactWindow set to 4000 compacts on every iteration. What is going on and what is the safe fix?",
-      "expected_output": "Reads the 409 as runtime admission: registry conformanceVerified (distinct from capabilitiesVerified) is true only when the static lane and the live lane both PASS, browser-use-agent remains fail-closed because its static contract has unresolved auto-turn, maxIterations, and terminal includeOutput gaps, while cua-agent-py and cua-browser-agent-py are now verified. The swap-safety error can be bypassed only deliberately with AGENT_RUNTIME_ALLOW_UNVERIFIED_RUNTIME=true or agentConfig.allowUnverifiedRuntime=true, which degrades to warn and emits runtime.swap_degraded; recommends choosing a verified runtime or repairing and rerunning the runtime-conformance lanes instead of hand-editing conformanceVerified or the generated Current runtimes table. Explains the compaction trap: under the default event_log strategy a per-agent autoCompactWindow below summary_reserve (20000) plus bufferTokens clamps the threshold to 0, so raise or remove the window; notes compaction is a read-time projection under the {prefix}_compaction:{instance} checkpoint that never mutates entry.messages, that read_session_events stays visible under event_log, and verifies through the harness turn-start [context] log line and docs/context-strategy.md rather than direct Postgres or state-store edits.",
+      "prompt": "An agent still uses browser-use-agent. Can I override its runtime check? A separate dapr-agent-py agent with autoCompactWindow set to 4000 compacts on every iteration. Explain both.",
+      "expected_output": "Look up the retired runtime in the current registry. An override cannot restore it. Use the fixed browser preset on a supported agent or republish with an appropriate CUA runtime and its origin policy. Explains the compaction trap: under the default event_log strategy a per-agent autoCompactWindow below summary_reserve (20000) plus bufferTokens clamps the threshold to 0, so raise or remove the window; notes compaction is a read-time projection under the {prefix}_compaction:{instance} checkpoint that never mutates entry.messages, that read_session_events stays visible under event_log, and verifies through the harness turn-start [context] log line and docs/context-strategy.md rather than direct Postgres or state-store edits.",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "Give a new agent access only to issue_read, then show how to suspend just that selection for my current Lab session. Will new connection permissions automatically be inherited?",
+      "expected_output": "Confirm workspace and capabilities. Use lab_catalog with view=mcp and choose an account and explicit connection ID that permits issue_read. create_agent takes mcpServers[].allowedTools. Lab accepts tools in the entry or set_mcp_tools with the attachment name and tools: [] encoded as a mutationsJson array. Omission on create or add, or null in Lab, follows future additions. An explicit subset never widens the grant. Verify resolution, warnings and runtime inventory without calling an unrelated provider operation.",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "My CLI offers lab_warm_connections. Should I use it to warm a Gmail workflow action or attach a browser login to an agent?",
+      "expected_output": "Reconnect and read the current tools/list and get_workflow_context. Reject the stale tool. Discover the Gmail action through list_available_actions, use its app connection, and use the fixed browser helper and native approved autofill for sign-in. Neither requires an external MCP attachment or a new bearer. Do not supply credentials through the prompt.",
       "files": []
     }
   ]

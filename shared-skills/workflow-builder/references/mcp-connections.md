@@ -1,0 +1,97 @@
+# Choose and verify a Workflow Builder MCP connection
+
+Use this for an agent's external provider tools, Agent Lab, MCP Studio or a
+workflow whose published agent cannot use a selected tool.
+
+## Start with the caller
+
+1. Call `get_workflow_context`. Confirm the user, workspace, scopes and any
+   session attachment. The workspace slug resolves to the owning project.
+   Never supply your own user, project or transport session as authority.
+2. Call `lab_catalog` with `{"view":"mcp"}`. A fresh `tools/list` should
+   advertise this argument. Reconnect a long-lived client after deployment
+   if its schemas are stale. Use the default catalog for skills, models,
+   agents, repository credentials, generated actions and packs.
+3. Choose one ready connection per installation by ID, provider, mode and
+   intended account. If several fit, ask which ID to use before changing
+   anything. A catalog release identifies the software. A connection binds
+   a release to an identity, configuration and tool grant.
+
+| Connection mode | Who acts at the provider | Who can run it |
+| --- | --- | --- |
+| `personal` | The owner's provider account | That member alone, even on a shared agent |
+| `workspace` | Service account explicitly shared by an admin | Authorized workspace members |
+| `platform` | App supplied by the reviewed release | Authorized workspace members |
+| `anonymous` | No upstream credential | Authorized workspace members |
+
+If missing, open **MCP** at `/workspaces/<slug>/mcp`. Check the signed-in
+user, pending discovery, disabled or expired installations, rebind requests
+and empty grants. In **Studio**, choose an admitted release, enter credentials
+only in secure fields, review tools and activate. For **Reconnect**, open a
+fresh draft for the existing ID. Drafts and their history are private to one
+member in one workspace. Replacing a deleted connection requires updating
+all selections. Check **Access details** for direct agent and workflow
+references and inspect indirect calls separately.
+
+## Choose the smallest grant
+
+Use raw names from the connection's `allowedTools`. `discoveredCount` can
+be larger. The package may only narrow the grant. Use distinct names and
+select each ID once. Avoid wildcards.
+
+| Operation | Argument |
+| --- | --- |
+| `create_agent` | `"mcpServers":[{"name":"repo","connectionId":"<id>","allowedTools":["issue_read"]}]` |
+| `lab_start_session`, `lab_apply_changes` or `agent_apply_changes` | Encode `[{"kind":"add_mcp","entry":{"name":"repo","connectionId":"<id>","tools":["issue_read"]}}]` as the string `mutationsJson` |
+| Disable all tools on an existing selection | Encode `[{"kind":"set_mcp_tools","name":"repo","tools":[]}]` |
+| Detach an existing selection | Encode `[{"kind":"remove_mcp","name":"repo"}]` |
+
+Use the exact names and ID available to the caller. An explicit empty list
+grants nothing. Omission on add or create follows the connection grant,
+including future changes. Use `tools: null` in Lab to resume following it.
+`agent_apply_changes` targets a published Lab-compatible agent by `agentId`.
+Inspect `tracked[]` for updates to tracking sessions. Pinned sessions keep
+their version. `lab_apply_changes` targets one Lab session by `sessionId`.
+
+For APM, declare the name and tool list in `dependencies.mcp`. Map its name
+to the ID in `runtime.connectionBindings`. Confirm that
+`runtime.runtimeOverridePolicy.allowCredentialBinding` permits the binding.
+Use `preflight_agent_config` with `definitionJson` before publishing a
+candidate. Workflows select the published agent. A shared workflow needs
+access for the execution's user.
+
+## Verify what happened
+
+- Read `mcp:resolution` in preflight. For a published agent inspect
+  `get_agent_effective_config`, `mcpResolutionError`, `warnings`,
+  `connectionId`, `toolAllowlist.effective` and `missingTools`. An empty
+  intersection omits that server. Match by ID since runtime names can change.
+- Discovery proves the tool list. `lastToolSuccess` proves one Studio call.
+  An entered account label is a hint. Look for `verifiedRead.verifiedAccount`
+  in the catalog or `lastVerifiedRead` in effective config for provider
+  identity evidence. Use an approved identity read such as GitHub
+  `get_me` only if the binding and grant include it. Respect provider
+  scopes. Review a sample's effects before calling it and never retry an
+  uncertain write blindly.
+- With a detached workspace client, use `list_workspace_agents`,
+  `list_chat_sessions` and `get_chat_session_tools` for observed tools in
+  your Chat session. Incomplete discovery leaves availability unknown.
+  Compare the pinned version and execution trace. Preflight does not call
+  the MCP provider.
+
+## Keep credentials separate
+
+- Workflow MCP uses a workspace API key or a platform-authorized session.
+  ToolHive hosts external servers or proxies. The BFF issues execution
+  capabilities under the selected binding. Never paste credentials, headers
+  or arbitrary endpoints into an agent. Only the browser preset accepts its
+  exact catalog URL on these authoring surfaces.
+- Browser sign-in and approved 1Password autofill belong to the execution
+  browser. Activepieces uses app connections for workflow actions.
+  `credentials_*` manages generated-action credentials. Declare generated
+  actions under `actions` or `dependencies.actions`. A `gen_*` tool name,
+  repository credential, email account or skill cannot grant MCP access.
+- Check `docs/mcp-platform.md`, `docs/mcp-agent-workflows.md`,
+  `docs/mcp-setup-assistant.md` and `docs/effective-agent-config.md` in
+  Workflow Builder. For catalog publication, see the stacks
+  `packages/components/addons/toolhive-dev/CONTRACT.md` and use `gitops`.

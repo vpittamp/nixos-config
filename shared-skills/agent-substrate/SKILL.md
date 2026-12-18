@@ -125,8 +125,9 @@ Default GC policy (`DEFAULT_SUBSTRATE_GC_POLICY`, fail-closed):
 - `maxDeletesPerSweep: 50` (max 500).
 
 **Fail-closed safety invariants (never bypassed):**
-- Never deletes an actor owned by an active/non-terminal session, an active
-  `workflow_workspace_sessions` row, or an active `benchmark_run_instances` row.
+- Protect actors referenced by nonterminal sessions and uncleaned
+  `workflow_workspace_sessions` rows. Check evaluation trial ownership through
+  the campaign and its ordinary child workflow.
 - Never deletes an actor or tag younger than the grace window or with a
   missing/unparseable timestamp.
 - Never deletes a tag borrowed by an un-suspended actor, carrying a non-atespace

@@ -1,6 +1,6 @@
 ---
 name: preview-environments
-description: "Operate and prove Workflow Builder PreviewEnvironment lifecycles, live preview workspace attach (PreviewWriteLease, attach_preview_workspace, pnpm preview:attach), unified RefSeed (pr/<n> & branch/<name>), and canonical DevelopmentRuns on dev. Use for Previews inventory, system-live/app-live/candidate profiles, delta hot-reload sync, durable MinIO overlay rehydration, reversible-prepare verify, digest-bound deliver, zero-credential preview_broker egress, server-side waitFor, sleep/wake, sealed evidence, and signed 12-check teardown. Use workflow-builder for ordinary workflows, gitops for persistent delivery, and software-factory for Delivery Board cards."
+description: "Operate and prove Workflow Builder PreviewEnvironment lifecycles, live preview workspace attach (PreviewWriteLease, attach_preview_workspace, pnpm preview:attach), unified RefSeed for PR numbers and branch names, and canonical DevelopmentRuns on dev. Use for Previews inventory, system-live/app-live/candidate profiles, delta hot-reload sync, durable MinIO overlay rehydration, reversible-prepare verify, digest-bound deliver, zero-credential preview_broker egress, server-side waitFor, sleep/wake, sealed evidence, and signed 12-check teardown. Use workflow-builder for ordinary workflows, gitops for persistent delivery, and software-factory for Delivery Board cards."
 ---
 
 # Preview Environments
@@ -297,7 +297,7 @@ Durable executor and preview-egress rules:
   (stripping OAuth/API keys; fail-closed 403 outside preview).
   `google-executor-py` runs a pure-Python native Gemini `/v1beta/models/*`
   runner under Restricted PSS without the `agy` binary (`#5795`). `dapr-mastra`,
-  `dapr-agent-py`, `cua-agent-py`, and `browser-use-agent` also route natively
+  `dapr-agent-py` and `cua-agent-py` also route natively
   over `preview-runtime-egress:7000` (`#5793`/`#5794`/`#5795`).
 - **Brain-only sessions in previews:** when `PREVIEW_HOST_RUNTIMES_DISABLED=true`,
   brain-only `dapr-mastra` and `dapr-agent-py` sessions (`builtinTools: []`, no
@@ -305,7 +305,10 @@ Durable executor and preview-egress rules:
   directly on their harnesses (`dapr-mastra-local`, `dapr-agent-py-local`, and
   `sandbox-executor` are retired `#6218`).
 
-Executor pods, OAuth files, transcripts, and MCP sessions stay on physical dev.
+Executor pods, OAuth files, transcripts and MCP sessions stay on physical dev.
+The preview cannot mint host ToolHive capabilities. A preview library showing
+`mcp_platform_unavailable` is expected. Check account access on dev with
+`workflow-builder`. Never forward host provider credentials into a preview.
 Persistent builder sessions edit the host checkout and invoke `wfb-development
 apply`, `observe`, or `verify`. Submission and cleanup remain parent
 DevelopmentRun commands. (`services/cli-agent-py` interactive-CLI builders

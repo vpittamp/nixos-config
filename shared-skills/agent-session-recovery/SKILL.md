@@ -166,7 +166,7 @@ on `dev` (see `agent-substrate` for full topology):
   sync wave `70`) reaps terminal/orphaned actors past `orphanActorGraceSeconds`
   (900s), excess `wfb-ck-*` checkpoint tags, superseded Golden Repo Tags, and
   warm browser tags while failing closed on active sessions,
-  `workflow_workspace_sessions`, `benchmark_run_instances`, borrowed tags, and
+  uncleaned `workflow_workspace_sessions` rows, borrowed tags and
   unknown prefixes. Prefer triggering/inspecting GC over manual `kubectl-ate`
   deletes.
 - **Checkpoint recovery:** prefer `RevertActor` (in-place rollback) or CoW
