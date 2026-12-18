@@ -109,12 +109,21 @@ observation boundary. Terminal video flush and package sealing (`run-archive`
 60s sweep / 30s telemetry grace, `#5377`; `v3` `wfb_cuse_v1` redaction,
 `#5366`) complete the record but are not the first capture boundary.
 
-Post-M12 (`#5630`), new DevelopmentRuns default to `codex-executor-py`
-(`claude-executor-py` and `google-executor-py` are also first-class durable
-executor builder profiles). Per-session executor pods supervise
-`wfb-development watch` in their FastAPI lifespan (`#5598`) and capture durable
-S3 code checkpoints on turn/finalize (`#5608`). Isolated host hands run on Agent
-Substrate `v1.1.0` gVisor actors (`agent-substrate`; OpenShell is retired).
+Choose one of the five public builder profiles. New runs default to
+`codex-executor-py`. The other durable executors are `claude-executor-py`
+and `google-executor-py`. The two shared harness profiles are `dapr-mastra`
+and `dapr-agent-py`. Check the stamped runtime of an existing run.
+
+The application runs in the preview. The host session owns the source,
+its watcher and its credentials. For an actor-backed session check the
+assigned `substrate://<atespace>/<actor>` reference, delivery of the requested
+checkout before the first turn, activation and exact-generation sync.
+For a dedicated pod check its generation and readiness. A shared harness can
+be healthy while the session actor is missing. Stop if the actor changed
+between preparation and activation. Use the run's recovery controls and
+inspect its source receipt before proceeding. Never substitute the harness
+address for a workspace or start a second watcher inside a preview.
+
 Inside a PreviewEnvironment (`PREVIEW_RUNTIME_EGRESS_URL`), those headless
 durable executors automatically default omitted or `"user_subscription"`
 `authMode` to `"preview_broker"` (inert key `preview-broker-inert` over

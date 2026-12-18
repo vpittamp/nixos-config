@@ -1,6 +1,6 @@
 ---
 name: workflow-builder
-description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, action catalog, MCP Studio, ToolHive, personal and workspace accounts, explicit MCP connection IDs, Lab tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
+description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, AI Author, Ask the trace, action catalog, MCP Studio, ToolHive, personal and workspace accounts, explicit MCP connection IDs, Lab tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
 ---
 
 # Workflow Builder
@@ -61,16 +61,14 @@ The workspace maps to the owning project. Choose an explicit ID for the
 execution user. Personal accounts stay private even on shared agents.
 Use `allowedTools` on create and `tools` in Lab. An empty list grants nothing.
 
-## Authoring Workflow
+## Author a workflow
 
-For external Workflow MCP, follow: `get_workflow_context` ->
-`get_workflow_script_spec` -> draft exported literal `meta` + script ->
-`validate_workflow_script` -> `save_workflow_script` -> `run_workflow_script`
--> inspect execution and user-visible result.
-
-Workflow operations use the workspace authenticated by the `wfb_...` key. Do
-not pass a session ID as workflow ownership; optional session attachment is
-verified goal, trace, and lineage context only.
+Read [script authoring](references/script-authoring.md) for **AI Author**,
+**Review in editor**, **Ask the trace**, and direct workflow saves. Start
+with `get_workflow_context` and `get_workflow_script_spec`. Call a published
+package with `await agent(prompt, { agent: slug })` and look up workflow
+actions with `list_available_actions`. Validate before saving. Run when
+requested and inspect the result.
 
 Preview development uses an `app-live` or `system-live` PreviewEnvironment
 (wait server-side via `get_preview_environment` `waitFor: "ready"`). Two
@@ -223,7 +221,7 @@ evidence through the existing archive contract without printing credentials.
 - A retired runtime must be replaced and republished. Overrides cannot restore it.
 - Registry `conformanceVerified` (distinct from `capabilitiesVerified`) gates
   dispatch. An unverified target is swap-safety severity `error`: the
-  durable/run bridge and direct spawn return HTTP 409 `Runtime "<id>" is not
+  internal dispatch bridge and direct spawn return HTTP 409 `Runtime "<id>" is not
   conformance-verified (...); set AGENT_RUNTIME_ALLOW_UNVERIFIED_RUNTIME=true or
   agentConfig.allowUnverifiedRuntime=true to override`; the override degrades
   the check to `warn` and emits `runtime.swap_degraded`.
