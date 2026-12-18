@@ -93,7 +93,8 @@ access for the execution's user.
   exact catalog URL on these authoring surfaces.
 - Browser sign-in and approved 1Password autofill belong to the execution
   browser. Activepieces uses app connections for workflow actions.
-  `credentials_*` manages generated-action credentials. Declare generated
+  See [Credential stores and API credentials](credentials.md) for the
+  `credentials_*` tools for generated actions. Declare generated
   actions under `actions` or `dependencies.actions`. A `gen_*` tool name,
   repository credential, email account or skill cannot grant MCP access.
 - Check `docs/mcp-platform.md`, `docs/mcp-agent-workflows.md`,

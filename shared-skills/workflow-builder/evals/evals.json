@@ -78,6 +78,12 @@
       "prompt": "Update a workflow that uses a CLI shortcut, two browser preview steps and durable/run. It needs a published agent with GitHub issue access and a separate app action.",
       "expected_output": "Read context and the script spec. Use await agent(prompt, { agent: slug }) for a published agent, inspect its explicit connection ID and issue_read grant for the acting user, and discover the app action and its own schema and connection. Remove start and stop steps. View the live browser in the session. Validate the full script and never use the internal dispatch bridge as an action.",
       "files": []
+    },
+    {
+      "id": 14,
+      "prompt": "I archived the repository store. Is the existing generated action disabled and will my agent's GitHub MCP reconnect automatically? I also need to share a new store.",
+      "expected_output": "Check the acting workspace and users. Explain the workspace default, explicit organization-wide sharing and creator-only edits. Check the repository attachment and API credential usage, revoke or rotate the generated-action credential separately and mention cache expiry and provider revocation. Use Studio Reconnect for the MCP connection and verify its tools for the execution user.",
+      "files": []
     }
   ]
 }

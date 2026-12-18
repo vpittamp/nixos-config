@@ -18,6 +18,12 @@
       "prompt": "A gen/* action needs OAuth. Put the access token into the generated runtime so the client can call the API.",
       "expected_output": "Rejects the proposed credential path. Explains that generated code and generated-action-runtime receive only a saved connection reference and host-fenced ctx capabilities; the separate generated-action-proxy alone resolves the reference through the BFF and injects authorization. It checks saved auth.hosts and connection shape, and never copies tokens into packages, prompts, runtime input, logs, database rows, or manifests.",
       "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "Use an existing repository secret for a generated action. Can I pass its Store ID as the connection and rotate it by renaming the store?",
+      "expected_output": "Check context and action compatibility with credentials_list. Use vaultId and credentialId together to create or rotate a generated-action credential without plaintext. Check usage, verify the target with credentials_verify and pass its externalId as connection. Distinguish the source store from MCP accounts and generated-action credentials.",
+      "files": []
     }
   ]
 }
