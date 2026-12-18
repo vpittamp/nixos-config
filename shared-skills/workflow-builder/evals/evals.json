@@ -60,6 +60,12 @@
       "prompt": "My CLI offers lab_warm_connections. Should I use it to warm a Gmail workflow action or attach a browser login to an agent?",
       "expected_output": "Reconnect and read the current tools/list and get_workflow_context. Reject the stale tool. Discover the Gmail action through list_available_actions, use its app connection, and use the fixed browser helper and native approved autofill for sign-in. Neither requires an external MCP attachment or a new bearer. Do not supply credentials through the prompt.",
       "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "My preflight reports mcp-tools:conn-1 even though one of two requested tools is available. How do I fix the agent while keeping access limited?",
+      "expected_output": "Check the authenticated workspace and acting user, then use lab_catalog with view=mcp for the grant on conn-1. Compare requested names and the effective allowlist. Report the missing name and keep only permitted required names or arrange a reviewed account grant. Preserve an intentional empty list. Rerun preflight without publishing. A resolution error is separate from a missing tool.",
+      "files": []
     }
   ]
 }

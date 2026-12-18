@@ -24,7 +24,7 @@ workflow whose published agent cannot use a selected tool.
 | `platform` | App supplied by the reviewed release | Authorized workspace members |
 | `anonymous` | No upstream credential | Authorized workspace members |
 
-If missing, open **MCP** at `/workspaces/<slug>/mcp`. Check the signed-in
+If missing, open **MCP connections** at `/workspaces/<slug>/mcp`. Check the signed-in
 user, pending discovery, disabled or expired installations, rebind requests
 and empty grants. In **Studio**, choose an admitted release, enter credentials
 only in secure fields, review tools and activate. For **Reconnect**, open a
@@ -62,7 +62,12 @@ access for the execution's user.
 
 ## Verify what happened
 
-- Read `mcp:resolution` in preflight. For a published agent inspect
+- Check `mcp:resolution` for an inaccessible connection and
+  `mcp-tools:<connectionId>` for explicitly requested names excluded by the
+  grant. Both fail preflight. Check the acting user and refresh the catalog
+  before editing the selection. An intentional empty list stays valid.
+  Publishing and launching have their own checks.
+- For a published agent inspect
   `get_agent_effective_config`, `mcpResolutionError`, `warnings`,
   `connectionId`, `toolAllowlist.effective` and `missingTools`. An empty
   intersection omits that server. Match by ID since runtime names can change.

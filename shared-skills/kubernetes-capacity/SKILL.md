@@ -159,8 +159,20 @@ adjust quota within physical limits — and only then revisit the size.
 
 ## Agent Host Shapes & Agent Substrate Capacity
 
-Session capacity depends on the registry `hostMode` and workspace backend, not
-on one pod shape. Read `services/shared/runtime-registry.json` and
+Check the runtime's `hostMode` and workspace backend first. For a per-session
+pod, match both `executionClass` and `queue` in the observer's `sessionCapacity`.
+Read the mounted class's agent-host requests. Compare `quotaFits` and
+`physicalFits`. A missing limit makes the combined estimate unknown.
+The interactive queue also serves previews, CUA and executors. Never add
+fits across rows or take the first match for an entire queue.
+
+Capacity → Overview shows the upper bound per class. For evaluations, use the
+campaign decision for trial counts. It checks the peak requirement per resource
+across sequential stages, including the verifier. For shared harnesses, inspect
+`runtimeCapacity`, executor observations and the substrate pool separately.
+Ignore historical OpenShell planning fields in older snapshots.
+
+Read `services/shared/runtime-registry.json` and
 `packages/components/workloads/kueue-capacity/manifests/kueue-capacity-profiles.yaml`
 for the live set:
 

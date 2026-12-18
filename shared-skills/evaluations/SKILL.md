@@ -115,6 +115,11 @@ Check the following when publishing.
    Read tools require `workflow:read`. Script-spawned sessions suppress the
    write and execute tools.
 
+A session count in Capacity is an upper bound for one execution class. To
+size a campaign, match its queue and class and inspect the campaign's capacity
+decision. It uses the peak request for each resource across subject and harness
+stages. The verifier can limit trial concurrency even with idle agent hosts.
+
 Campaigns also appear in unified Runs. Use the campaign detail for frozen
 snapshot, capacity arithmetic, campaign score/performance analytics,
 environment artifacts, and lineage; use Runs for the common activity and trace
