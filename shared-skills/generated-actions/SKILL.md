@@ -28,7 +28,10 @@ and use the connection reference that action expects. On dev the legacy
 does not imply an MCP endpoint. For an agent connection, follow
 `workflow-builder` and call `lab_catalog` with `{"view":"mcp"}`.
 Never copy an action credential into a package or use its ID as an MCP
-connection ID.
+connection ID. To ask an agent to use its own provider tools, select a
+published package with `await agent(prompt, { agent: slug })`. The internal
+agent dispatcher is unavailable as a catalog action. Validate any workflow
+that calls the action before saving it.
 
 | Need | Path |
 | --- | --- |

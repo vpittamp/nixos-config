@@ -66,6 +66,18 @@
       "prompt": "My preflight reports mcp-tools:conn-1 even though one of two requested tools is available. How do I fix the agent while keeping access limited?",
       "expected_output": "Check the authenticated workspace and acting user, then use lab_catalog with view=mcp for the grant on conn-1. Compare requested names and the effective allowlist. Report the missing name and keep only permitted required names or arrange a reviewed account grant. Preserve an intentional empty list. Rerun preflight without publishing. A resolution error is separate from a missing tool.",
       "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "AI Author proposed a script and I clicked Review in editor. Did it save or run? Both saved workflows have the same name. I also want to examine the last failed execution.",
+      "expected_output": "Explain the four read and validation tools of the platform author. Successful review puts an unsaved draft in the editor. Preserve any local edits, review the draft and save only the intended ID in that editor. Avoid the by-name MCP save when ambiguous. Use Ask the trace for the authorized execution and verify any later run separately.",
+      "files": []
+    },
+    {
+      "id": 13,
+      "prompt": "Update a workflow that uses a CLI shortcut, two browser preview steps and durable/run. It needs a published agent with GitHub issue access and a separate app action.",
+      "expected_output": "Read context and the script spec. Use await agent(prompt, { agent: slug }) for a published agent, inspect its explicit connection ID and issue_read grant for the acting user, and discover the app action and its own schema and connection. Remove start and stop steps. View the live browser in the session. Validate the full script and never use the internal dispatch bridge as an action.",
+      "files": []
     }
   ]
 }
