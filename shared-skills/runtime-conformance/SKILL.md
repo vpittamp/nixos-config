@@ -130,8 +130,7 @@ static/live verdict), then fails on:
    (`--write-doc` rewrites it instead of failing). Never hand-edit the table.
 
 CI: `.github/workflows/pr-checks.yml` runs `mastra-runtime-tests` across 2
-shards (including Dapr `1.19.2-wfb.1` sidecar admission in
-`call-contract-dapr.ts`), `agent-runtime-tests` using isolated `setup-uv` `v3`
+shards (including the sidecar image allowlist in `call-contract-dapr.ts`), `agent-runtime-tests` using isolated `setup-uv` `v3`
 caches plus `pytest-xdist` installed separately via
 `scripts/ci/xdist-requirements.txt` (keeping conformance runs serial and
 leaving protected `services/shared/factory-regression-pytest-requirements.lock`
@@ -145,15 +144,17 @@ succeeded. The `preview/gate` context is red by design on trust-root paths
 
 ## Live Lane (dev)
 
-`scripts/runtime-conformance/live.py` exercises one real `durable/run` child
-per runtime against dev and records the same check ids from live evidence
+The script calls `agent()` with a published agent. The internal `durable/run`
+bridge dispatches the child. Direct `action("durable/run", ...)` calls are
+rejected. `scripts/runtime-conformance/live.py` inspects one real child per
+runtime in dev and records the same check IDs from live evidence
 (status route on the host, bogus-id lifecycle probes, parent terminal status,
 `includeOutput` or orchestrator history for the return dict, `session_events`
 for vocabulary and childInput acceptance).
 
 1. Launch one run per runtime with Workflow MCP `run_workflow_script` on the
-   saved workflow `runtime-conformance-live` (args `{agent, label,
-   holdSeconds}`). Resolve current saved proof agents by their immutable
+   saved workflow (`workflowName: "runtime-conformance-live"`, with
+   `args` containing `agent`, `label` and `holdSeconds`). Resolve current saved proof agents by their immutable
    runtime id: `dapr-mastra` and `dapr-agent-py` resolve to `harness` +
    `agent-substrate`, `*-executor-py` runtimes resolve to `per-session-pod` (or
    Tier A `*-executor-harness` when shell-free under `runtimeIsolation: "auto"`

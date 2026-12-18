@@ -84,6 +84,12 @@
       "prompt": "I archived the repository store. Is the existing generated action disabled and will my agent's GitHub MCP reconnect automatically? I also need to share a new store.",
       "expected_output": "Check the acting workspace and users. Explain the workspace default, explicit organization-wide sharing and creator-only edits. Check the repository attachment and API credential usage, revoke or rotate the generated-action credential separately and mention cache expiry and provider revocation. Use Studio Reconnect for the MCP connection and verify its tools for the execution user.",
       "files": []
+    },
+    {
+      "id": 15,
+      "prompt": "The trace cursor stopped working when I changed the page size. I also cannot see stop_workflow_execution from inside the script’s child agent. What should I do?",
+      "expected_output": "Verify the authenticated workspace and owner. Follow the trace_search_spans restart arguments without a cursor, then keep filters and limit fixed while paging. Check authorization on missing traces. Distinguish scope and script-child suppression from a stale tool list. Use an authorized external workflow:execute client for an independent workflow stop. Check get_execution_status for closure and terminalOutcome separately.",
+      "files": []
     }
   ]
 }
