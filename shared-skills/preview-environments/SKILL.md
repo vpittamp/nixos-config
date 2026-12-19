@@ -1,6 +1,6 @@
 ---
 name: preview-environments
-description: "Operate and prove Workflow Builder PreviewEnvironment lifecycles, live preview workspace attach (PreviewWriteLease, attach_preview_workspace, pnpm preview:attach), unified RefSeed for PR numbers and branch names, and canonical DevelopmentRuns on dev. Use for Previews inventory, system-live/app-live/candidate profiles, delta hot-reload sync, durable MinIO overlay rehydration, reversible-prepare verify, digest-bound deliver, zero-credential preview_broker egress, server-side waitFor, sleep/wake, sealed evidence, and signed 12-check teardown. Use workflow-builder for ordinary workflows, gitops for persistent delivery, and software-factory for Delivery Board cards."
+description: "Operate and prove Workflow Builder PreviewEnvironment lifecycles, live preview workspace attach (PreviewWriteLease, attach_preview_workspace, pnpm preview:attach), unified RefSeed for PR numbers and branch names, and canonical DevelopmentRuns on dev. Use for Previews inventory, app-live (including hybrid Agent Substrate adoption), app-actor-live, system-live and candidate profiles, delta hot-reload sync, durable MinIO overlay rehydration, reversible-prepare verify, digest-bound deliver, zero-credential preview_broker egress, server-side waitFor, sleep/wake, sealed evidence, and signed 12-check teardown. Use workflow-builder for ordinary workflows, gitops for persistent delivery, and software-factory for Delivery Board cards."
 ---
 
 # Preview Environments
@@ -22,9 +22,8 @@ head_seed`):
    `PreviewWriteLease`, `PreviewSourceSync`, `PreviewVerificationSuite`, and
    `PreviewDelivery` primitives (`#5790`).
 
-The host owns orchestration and credentials; the application under test and its
-receivers run in the dev vCluster. Do not create a side workflow, transport, or
-unleased mutation path.
+The host owns orchestration and credentials. Receivers can run in a vCluster
+or on Agent Substrate. Use the leased sync path for interactive edits.
 
 ## Start From Current Sources
 
@@ -39,8 +38,8 @@ services, digests, versions, capacity, run IDs, or timings.
 
 ## Authority Model
 
-- `PreviewEnvironment` status is lifecycle truth; SEA is the only privileged
-  physical executor; Kueue is the one physical capacity ledger.
+- Check the exact preview generation and placement. SEA handles vCluster
+  provisioning with Kueue admission. The host manages Substrate actors.
 - Workflow Builder compiles and persists immutable ChangeSet, Generation,
   DevelopmentPlan, and coordinate-free DevelopmentExecution; the compiler
   selects `prepare`, `apply`, `observe`, `verify`, `deliver`, and `cleanup`
@@ -61,7 +60,8 @@ services, digests, versions, capacity, run IDs, or timings.
 | Need                                                             | Profile              |
 | ---------------------------------------------------------------- | -------------------- |
 | Namespaced stacks and application changes in one generation      | `system-live`        |
-| Application HMR, live attach, or PR/branch preview               | `app-live`           |
+| Application HMR, hybrid actor adoption, or vCluster PR preview   | `app-live`           |
+| Actor-only preview of supported applications                     | `app-actor-live`     |
 | Immutable namespaced stacks validation                           | `manifest-candidate` |
 | Talos, CNI/CSI, host network/storage, Tailscale, or argocd-agent | `host-candidate`     |
 
@@ -97,8 +97,9 @@ files missing from the baked image cause route 500s. Rebuild and repin
 
 ### Unified RefSeed (PR & Branch Previews) and the Warm Pool
 
-The sanctioned way to load un-merged code into an `app-live` preview without
-rebuilding `workflow-builder-dev` is unified **RefSeed** (`#5788`):
+Choose [placement and source loading](references/preview-workspace-attach-contract.md#placement-and-source-loading)
+separately. For a local worktree, omit `sourceRef`, then attach and sync.
+For an `app-live` preview of a published branch or PR, use **RefSeed**.
 - **At launch:** pass `sourceRef: "pr/<n>"` (or `"pull/<n>"` for an open
   same-repo PR) OR `"branch/<name>"` (valid git branch name). The broker boots
   at the baked baseline and delta-seeds the ref head into selected services.
@@ -116,28 +117,22 @@ rebuilding `workflow-builder-dev` is unified **RefSeed** (`#5788`):
   head `baseSha`). Reserved automation `pr-<N>` previews and `mode:
   "reconciled"` previews remain strictly immutable (`403
   preview_reserved_pr_immutable` / `preview_reconciled_immutable`). Bare SHAs or
-  non-RefSeed refs stay clamped (`source-baseline-mismatch`); `system-live` +
-  RefSeed or `pr/<n>` + `sourceRevision` is refused before creation.
+  non-RefSeed refs stay clamped (`source-baseline-mismatch`). Omit
+  `sourceRevision` when supplying a PR or branch ref.
 
-A factory-shaped single-receiver ephemeral **public** warm pool (owner
-`automation/preview-warm-pool`, `PREVIEW_WARM_POOL_SIZE=1`, `ephemeral`,
-`public`, `adopt=workflow-builder`, `TTL=24h`, `replaceBeforeExpiry=17h`, at
-the current baked baseline and catalog digest; `wfb#5370`, `stacks#17901`) lets
-a matching interactive or factory `app-live` launch adopt a Ready member in
-seconds instead of a 5–12 min cold boot. Adoption is a single owner-transfer
-PATCH fenced on `resourceVersion` (warm-pool→user, once); read `adoption.member`
-and wait on that name. Origin-demand yield gates on an awake Ready CR with a
-live `publicOrigin`. Stale or expiring members are torn down, never reused
-(Postgres advisory lock, 1 launch/tick, 5m cooldown, cold-boot fallback). If
->1 warm member appears or `preview_service_unavailable` occurs, set
-`PREVIEW_WARM_POOL_SIZE=0` in stacks first — do not delete members by hand.
+Check the broker's effective `PREVIEW_WARM_POOL_SIZE` and current inventory.
+Zero disables prewarmed vClusters. With a warm pool, a matching `app-live`
+launch may adopt an eligible member. Wait on the returned `adoption.member`
+and verify the generation after the fenced owner transfer. Leave stale
+members to signed teardown. Warm-pool capacity and hybrid service adoption
+are independent.
 
 ## Canonical Flow
 
 1. Inspect `list_preview_services` and `list_preview_environments` (which
    project `receiverMode: baked | adopted-active | adopted-dirty`,
    `activeWriteLease`, and `idle` owners including `lease`).
-2. Launch `app-live` (`launch_preview_environment`, optional RefSeed/fixture) or
+2. Launch `app-live` or `app-actor-live` (`launch_preview_environment`) or
    `system-live` (`launch_system_preview_environment`). The server resolves
    revisions and policy.
 3. Wait server-side with `get_preview_environment` + **`waitFor: "ready"`**
@@ -267,13 +262,12 @@ retired. Do not restore them or a Pydantic preview runtime. General Pydantic AI
 skills remain valid for unrelated upstream applications; they are not Workflow
 Builder runtime authority.
 
-### Preview vClusters vs Agent Substrate Hands & `preview_broker` Egress
+### Preview services, agent hands and `preview_broker` egress
 
-Keep the two isolation planes cleanly distinct:
-
-- **PreviewEnvironment vClusters + MinIO overlays (`preview_source_state`)**
-  host the live application under test, its hot-reload receivers, and its logical
-  `preview_<name>` database.
+- **Preview services** run in vCluster pods or dedicated Substrate actors.
+  Hybrid adoption keeps the vCluster Dapr sidecar and peers, with an
+  `actor-bridge` pod forwarding traffic to the adopted service. MinIO
+  overlays (`preview_source_state`) retain synced edits.
 - **Agent Substrate `v1.1.0` gVisor Actor Hands (`ate-system`, `agent-substrate`)**
   host isolated tool/workspace execution for `dapr-mastra`, `dapr-agent-py`, and
   `shared-harness-substrate` executor sessions on physical dev (OpenShell is

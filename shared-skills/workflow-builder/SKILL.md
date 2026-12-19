@@ -1,6 +1,6 @@
 ---
 name: workflow-builder
-description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, AI Author, Ask the trace, action catalog, credential stores, API credentials, MCP Studio, ToolHive, personal and workspace accounts, explicit MCP connection IDs, Lab tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
+description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, AI Author, Ask the trace, action catalog, credential stores, API credentials, MCP Studio, ToolHive, personal and workspace accounts, explicit MCP connection IDs, Chat tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
 ---
 
 # Workflow Builder
@@ -16,7 +16,7 @@ script pump evaluates deterministic primitives, journals dispatched work, and
 replays from recorded results. Agent calls cross the runtime-registry port;
 every runtime declares an explicit `hostMode`. The architecture is harness-first
 brains-from-hands (`docs/agent-runtime-comparison.md`): `defaultRuntimeId` for
-interactive drafts and Agent Lab remains `dapr-mastra` (replicated
+interactive drafts and Chat configuration remains `dapr-mastra` (replicated
 `dapr-mastra-harness` brain), while SDLC factory and DevelopmentRun defaults
 use the three CNCF Apache-2.0 Dapr durable executor runtimes
 (`claude-executor-py`, `codex-executor-py`, `google-executor-py`, M12 `#5630`);
@@ -56,10 +56,10 @@ runtime, action slug, or user/project ID.
 
 For setup, account selection or missing tools, read
 [Choose and verify a connection](references/mcp-connections.md).
-Call `get_workflow_context`, then `lab_catalog` with `{"view":"mcp"}`.
+Call `get_workflow_context`, then `chat_catalog` with `{"view":"mcp"}`.
 The workspace maps to the owning project. Choose an explicit ID for the
 execution user. Personal accounts stay private even on shared agents.
-Use `allowedTools` on create and `tools` in Lab. An empty list grants nothing.
+Use `allowedTools` on create and `tools` in Chat. An empty list grants nothing.
 
 For repository secrets, generated actions or a rotation, read
 [Credential stores and API credentials](references/credentials.md). Use
@@ -130,7 +130,7 @@ the tools run (`docs/harness-host.md`):
 
 | `hostMode` | Loop runs on | Tools run in | Transport | Credentials |
 | --- | --- | --- | --- | --- |
-| `harness` + `agent-substrate` (`dapr-mastra`, `defaultRuntimeId` for interactive drafts/Agent Lab) | replicated `dapr-mastra-harness` (`85s` drain) | per-session gVisor Agent Substrate actor microVM (`ate-system` `WorkerPool/gvisor-dev`; brain-only sessions stay zero-actor) | Dapr invoke to harness; SPIFFE mTLS via `atenet-router:443` | provider/platform keys stay with harness; zero-secret GitHub egress via `atenet-egress` `wfb` `:50051` mTLS `FetchSecret`; previews route over `preview-runtime-egress:7000` (`#5794`) |
+| `harness` + `agent-substrate` (`dapr-mastra`, `defaultRuntimeId` for interactive drafts/Chat configuration) | replicated `dapr-mastra-harness` (`85s` drain) | per-session gVisor Agent Substrate actor microVM (`ate-system` `WorkerPool/gvisor-dev`; brain-only sessions stay zero-actor) | Dapr invoke to harness; SPIFFE mTLS via `atenet-router:443` | provider/platform keys stay with harness; zero-secret GitHub egress via `atenet-egress` `wfb` `:50051` mTLS `FetchSecret`; previews route over `preview-runtime-egress:7000` (`#5794`) |
 | `harness` + `agent-substrate` (`dapr-agent-py`, `legacyDefaultRuntimeId`) | static-app-id `dapr-agent-harness` Deployment (2 replicas, PDB) | per-session gVisor Agent Substrate actor microVM (Golden Repo Tag CoW `~8.65s` boot) | Dapr invoke to harness; SPIFFE mTLS via `atenet-router:443` | actors hold zero platform/provider keys; GitHub egress via `atenet-egress` `wfb` `:50051`; previews route over `preview-runtime-egress:7000` (`#5793`) |
 | Durable executors (`{claude,codex,google}-executor-py`) | Tier A `*-executor-harness`, dedicated `agent-host-<gen>` or Tier B team pod | Agent Substrate actor with `shared-harness-substrate`, Tier A without shell, or a checkout local to the pod | Dapr invoke on the harness, SPIFFE mTLS via `atenet-router:443` for the actor, pod IP at port 8002 for dedicated sessions | Shared harnesses fetch user OAuth per turn via `executor-auth`. Dedicated pods can opt into `api_key`. Previews default to `preview_broker`. |
 | `per-session-pod` (`cua-agent-py`, `cua-browser-agent-py`) | `agent-host-<gen>` Sandbox pod | same pod | dedicated `agent-session-*` app-id by pod IP `:8002` | loop and tools share pod secrets (`cua-agent-py` & `browser-use-agent` route over `preview-runtime-egress:7000` in previews, `#5793`/`#5795`) |
@@ -253,7 +253,7 @@ evidence through the existing archive contract without printing credentials.
 | Set or debug a persistent goal   | `docs/goal-loop.md` and goal application adapters                                      |
 | Produce typed run artifacts      | `docs/workflow-artifacts.md`                                                           |
 | Query terminal/post-teardown evidence | `docs/execution-evidence.md` and Workflow MCP execution-evidence tools            |
-| Inspect or restore code / checkpoints | MCP: `list_code_versions`, `lab_list_code_checkpoints`, `restore_session_checkpoint`, `promote_session_checkpoint_to_pr`, `rewind_session_context` (per-tool execution checkpoints/diffs are UI/API) |
+| Inspect or restore code / checkpoints | MCP: `list_code_versions`, `chat_list_code_checkpoints`, `restore_session_checkpoint`, `promote_session_checkpoint_to_pr`, `rewind_session_context` (per-tool execution checkpoints/diffs are UI/API) |
 | Resume or fork a run             | UI/API resume-after-edit surface (`docs/dynamic-script-workflows.md`; not an MCP tool); `development_run_fork` for DevelopmentRuns |
 | Promote a run's code to a PR     | `promote_run_to_pr`                                                                     |
 | Edit prompts or presets          | Prompt Workbench components, prompt APIs, and current prompt docs                      |
@@ -433,7 +433,7 @@ readSessionEvents=visible roster=[…]` evidences the effective context strategy
 and tool roster.
 
 To inspect what code a run produced over MCP, use `list_code_versions` (and
-`lab_list_code_checkpoints` for lab sessions); per-tool execution checkpoints
+`chat_list_code_checkpoints` for chat sessions); per-tool execution checkpoints
 and patch diffs are UI/API surfaces (`list_code_checkpoints`,
 `get_checkpoint_diff`, `restore_checkpoint`, `continue_checkpoint`, and
 `resume_workflow_execution` are NOT registered by `workflow-mcp-server`).
@@ -441,7 +441,7 @@ and patch diffs are UI/API surfaces (`list_code_checkpoints`,
 ## Code Checkpoints, Replay, and Promotion
 
 - Registered Workflow MCP code/checkpoint/lifecycle tools are
-  `list_code_versions`, `promote_run_to_pr`, `lab_list_code_checkpoints`,
+  `list_code_versions`, `promote_run_to_pr`, `chat_list_code_checkpoints`,
   `restore_session_checkpoint`, `promote_session_checkpoint_to_pr`,
   `rewind_session_context`, and `stop_workflow_execution`.
 - A checkpoint is `durable` only once pushed to the in-cluster checkpoint remote
@@ -456,7 +456,7 @@ and patch diffs are UI/API surfaces (`list_code_checkpoints`,
   never an active DevelopmentRun — use `development_run_handoff` /
   `development_run_fork` inside previews.
 - `promote_run_to_pr` opens a real GitHub PR (or pushes a branch) for a run's
-  unpromoted code version (pass `artifactId` when ambiguous); lab sessions use
+  unpromoted code version (pass `artifactId` when ambiguous); chat sessions use
   `promote_session_checkpoint_to_pr`, and DevelopmentRuns use
   `development_run_submit`. Checkpoint reads need `workflow:read`; mutating
   restore/promote/stop operations need `workflow:execute`.

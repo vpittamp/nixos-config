@@ -84,14 +84,20 @@ conformance-verified CNCF Apache-2.0 Dapr durable executors with cross-provider
 separation: `DEFAULT_FACTORY_BUILDER_PROFILE = "codex-executor-py"`,
 `DEFAULT_FACTORY_PHASE_RUNTIME = "claude-executor-py"`, and
 `DEFAULT_DEVELOPMENT_BUILDER_PROFILE = "codex-executor-py"`. The registry's
-`defaultRuntimeId` for interactive drafts and Agent Lab remains `dapr-mastra`
+`defaultRuntimeId` for interactive drafts and Chat configuration remains `dapr-mastra`
 (`legacyDefaultRuntimeId` preserves old unstamped Python records), and stored
 policies keep their recorded runtimes. Read `builderProfile`, `phaseRuntime`,
 published role packages and effective agent configuration for the particular
 attempt. Do not switch an existing durable history by changing a default or
 treat a pod label as runtime identity.
 
-The build phase owns a PreviewEnvironment and canonical DevelopmentRun.
+Check the building attempt's recorded lane. A `development-run` attempt owns
+a PreviewEnvironment and canonical DevelopmentRun. Eligible `sandbox-code`
+attempts can proceed without a preview. Respect the existing attempt's
+binding. For preview placement or GitHub delivery failures, use the
+`preview-environments` skill's DevelopmentRun contract and check the specific
+source operation before changing credentials or retrying a publication.
+
 Independent reviews (including Opus 5.5 reviews) run natively on standing Tier A
 **`claude-executor-harness` (`2/2` HA + PDB)** paired with **Agent Substrate
 `v1.1.0` gVisor Actor Hands** (`shared-harness-substrate`, `#6222`/`#6239`)

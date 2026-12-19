@@ -26,7 +26,7 @@ different catalogs. Inspect `list_available_actions` for workflow actions
 and use the connection reference that action expects. On dev the legacy
 `piece-mcp-server` image serves action execution and options. Its name
 does not imply an MCP endpoint. For an agent connection, follow
-`workflow-builder` and call `lab_catalog` with `{"view":"mcp"}`.
+`workflow-builder` and call `chat_catalog` with `{"view":"mcp"}`.
 Never copy an action credential into a package or use its ID as an MCP
 connection ID. To ask an agent to use its own provider tools, select a
 published package with `await agent(prompt, { agent: slug })`. The internal
@@ -52,7 +52,7 @@ scope and rotation. Start with `get_workflow_context`. Call
 `credentials_list` with the saved action's `actionSlug` and optional `version`.
 Check host, scheme, active status and required scopes. Use the compatible
 API credential's `externalId` as `connection` in a generated tool or action
-call and as `credential` in a Lab `add_action` mutation. A successful read-only
+call and as `credential` in a Chat `add_action` mutation. A successful read-only
 `credentials_verify` probe applies to its tested operation. Check the target
 action's own scopes before calling it.
 

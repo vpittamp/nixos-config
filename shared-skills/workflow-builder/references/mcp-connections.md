@@ -1,6 +1,6 @@
 # Choose and verify a Workflow Builder MCP connection
 
-Use this for an agent's external provider tools, Agent Lab, MCP Studio or a
+Use this for an agent's external provider tools, Chat configuration, MCP Studio or a
 workflow whose published agent cannot use a selected tool.
 
 ## Start with the caller
@@ -8,7 +8,7 @@ workflow whose published agent cannot use a selected tool.
 1. Call `get_workflow_context`. Confirm the user, workspace, scopes and any
    session attachment. The workspace slug resolves to the owning project.
    Never supply your own user, project or transport session as authority.
-2. Call `lab_catalog` with `{"view":"mcp"}`. A fresh `tools/list` should
+2. Call `chat_catalog` with `{"view":"mcp"}`. A fresh `tools/list` should
    advertise this argument. Reconnect a long-lived client after deployment
    if its schemas are stale. Use the default catalog for skills, models,
    agents, repository credentials, generated actions and packs.
@@ -42,16 +42,16 @@ select each ID once. Avoid wildcards.
 | Operation | Argument |
 | --- | --- |
 | `create_agent` | `"mcpServers":[{"name":"repo","connectionId":"<id>","allowedTools":["issue_read"]}]` |
-| `lab_start_session`, `lab_apply_changes` or `agent_apply_changes` | Encode `[{"kind":"add_mcp","entry":{"name":"repo","connectionId":"<id>","tools":["issue_read"]}}]` as the string `mutationsJson` |
+| `chat_start_session`, `chat_apply_changes` or `agent_apply_changes` | Encode `[{"kind":"add_mcp","entry":{"name":"repo","connectionId":"<id>","tools":["issue_read"]}}]` as the string `mutationsJson` |
 | Disable all tools on an existing selection | Encode `[{"kind":"set_mcp_tools","name":"repo","tools":[]}]` |
 | Detach an existing selection | Encode `[{"kind":"remove_mcp","name":"repo"}]` |
 
 Use the exact names and ID available to the caller. An explicit empty list
 grants nothing. Omission on add or create follows the connection grant,
-including future changes. Use `tools: null` in Lab to resume following it.
-`agent_apply_changes` targets a published Lab-compatible agent by `agentId`.
+including future changes. Use `tools: null` in Chat to resume following it.
+`agent_apply_changes` targets a published live-editable agent by `agentId`.
 Inspect `tracked[]` for updates to tracking sessions. Pinned sessions keep
-their version. `lab_apply_changes` targets one Lab session by `sessionId`.
+their version. `chat_apply_changes` targets one chat session by `sessionId`.
 
 For APM, declare the name and tool list in `dependencies.mcp`. Map its name
 to the ID in `runtime.connectionBindings`. Confirm that
@@ -101,3 +101,20 @@ access for the execution's user.
   `docs/mcp-setup-assistant.md` and `docs/effective-agent-config.md` in
   Workflow Builder. For catalog publication, see the stacks
   `packages/components/addons/toolhive-dev/CONTRACT.md` and use `gitops`.
+
+
+## Configure a conversation
+
+Open **Chat → Configure** or use `?session=<id>&drawer=configure` on the chat
+route. Review the account, connection ID and tools. Editing a published
+agent creates a private copy for this conversation. **Save as agent** publishes
+a new definition. **Update saved agent** requires a separate review and affects
+sessions tracking the published agent.
+
+Use `chat_get_session` and `chat_apply_changes` for live edits on Mastra and
+Dapr Agents. To preview a natural-language edit, call `chat_copilot` with
+`apply: false`, inspect the exact mutations and submit only approved changes.
+Verify the applied revision and an actual tool result on the next turn.
+For other runtimes, configure the saved agent before starting a new chat.
+Use `chat_branch_session` to compare experiments. Preserve session history
+unless discard is explicitly intended.

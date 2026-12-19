@@ -13,7 +13,7 @@ flipped ONLY on gate-checked `static=PASS` AND `live=PASS`.
 ## Defaults and proof scope
 
 `defaultRuntimeId` currently selects `dapr-mastra` for interactive drafts and
-Agent Lab; M12 (`#5630`) defaults new SDLC factory and DevelopmentRun lanes to
+Chat configuration; M12 (`#5630`) defaults new SDLC factory and DevelopmentRun lanes to
 the conformance-verified durable executors (`codex-executor-py` builder,
 `claude-executor-py` host phases). Existing records retain their runtime, with
 `legacyDefaultRuntimeId` resolving old unstamped Python records. Default
