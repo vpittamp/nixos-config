@@ -73,6 +73,16 @@ A Golden Service Tag alone does not demonstrate public origin support.
 Keep namespaced infrastructure development on `system-live`. Preserve the
 run's single writer, verification receipts and terminal cleanup at every placement.
 
+Compare each required command's pinned memory estimate with the actual
+receiver limit, including the dev server. The Workflow Builder actor has
+4 GiB shared with Vite. The catalog estimates 5120 MiB for the full
+`workflow-builder:check`. DevelopmentRun dispatches named checks through
+the workspace adapter. The interactive command guard does not cover that
+path. Verify placement even for hybrid `app-live`. When a required check
+exceeds capacity, use a sufficiently sized receiver or a supported validation
+worker that attests to the same source digest and catalog generation.
+Lightweight tests cannot satisfy a required full check.
+
 When a GitHub step fails, distinguish these operations.
 
 - PR or branch inspection uses the preview's source loader. See

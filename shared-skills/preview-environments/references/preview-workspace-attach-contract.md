@@ -38,7 +38,7 @@ One single-writer lease fences every mutating surface per
 | --- | --- | --- |
 | Iterate on a local Chat change with vCluster peers | Launch `app-live` with `services: ["workflow-builder"]` and omit `sourceRef`. After readiness, attach and sync the local files. | Confirm hybrid adoption from `get_preview_service_logs` reporting `container: "substrate-actor"`. A live lease alone does not identify placement. |
 | Load a published PR or branch into a vCluster | `app-live` with `sourceRef`, or the seed action after boot, uses the broker's PR/branch loader. | Check the applied head and seed state. Enabling hybrid adoption does not replace the GitHub checkout helper. |
-| Test an eligible service on an actor alone | Launch `app-actor-live` with `sourceRef`. The host reads a GitHub archive when the target differs from the baked revision. | Check actor bootstrap, source sync, migration and catalog results separately. A catalog error can follow a successful download. |
+| Test an eligible service on an actor alone | Launch `app-actor-live` without `sourceRef` for the baked baseline and local sync. For a PR or branch, supply `sourceRef`. The host reads a GitHub archive when the target differs from the baked revision. | Check actor bootstrap, source sync, migration and catalog results separately. A catalog error can follow a successful download. |
 
 Hybrid is a service placement within `app-live`. Check the host's
 `VCLUSTER_SUBSTRATE_ADOPTION_ENABLED` and `VCLUSTER_SUBSTRATE_ADOPTABLE_SERVICES`.
@@ -54,6 +54,13 @@ generation. Probe both new and retired routes. A 401 proves no authenticated
 access, even when the request specified `authMode: "preview_user"`. Verify a
 successful signed-in request before claiming the UI works. Detach the lease
 and tear down a disposable preview using its original generation identifiers.
+
+Sync before running commands, even on a ready actor. Match the command's
+generation to the sync receipt. For Workflow Builder, `preview-toolchain`
+and `test-unit` give a quick smoke test. The full `check` exceeds the
+4 GiB actor budget and is blocked on `app-actor-live`. Use a sufficiently
+sized coding workspace for it. For factory verification see the
+[DevelopmentRun contract](development-run-contract.md#factory-placement-and-github-operations).
 
 If the checkout helper reports `no_github_token`, check the handoff from the
 preview broker to the helper command. Agent MCP connections have separate
