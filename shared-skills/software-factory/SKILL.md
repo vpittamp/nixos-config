@@ -91,7 +91,13 @@ published role packages and effective agent configuration for the particular
 attempt. Do not switch an existing durable history by changing a default or
 treat a pod label as runtime identity.
 
-The build phase owns a PreviewEnvironment and canonical DevelopmentRun.
+Check the building attempt's recorded lane. A `development-run` attempt owns
+a PreviewEnvironment and canonical DevelopmentRun. Eligible `sandbox-code`
+attempts can proceed without a preview. Respect the existing attempt's
+binding. For preview placement or GitHub delivery failures, use the
+`preview-environments` skill's DevelopmentRun contract and check the specific
+source operation before changing credentials or retrying a publication.
+
 Independent reviews (including Opus 5.5 reviews) run natively on standing Tier A
 **`claude-executor-harness` (`2/2` HA + PDB)** paired with **Agent Substrate
 `v1.1.0` gVisor Actor Hands** (`shared-harness-substrate`, `#6222`/`#6239`)

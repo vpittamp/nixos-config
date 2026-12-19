@@ -57,6 +57,33 @@ interactive/CLI workspace attach ([Preview Workspace Attach contract](preview-wo
 Receiver routes, SEA adoption, and dev-sync scripts are internal adapters.
 Adding a target extends the catalog/adapter registry, not the public schema.
 
+## Factory placement and GitHub operations
+
+Read the recorded attempt lane, plan, generation, target IDs and exposure.
+The builder's runtime, its workspace, and the services under test are separate
+choices. The factory normally requests an ephemeral `app-live` generation
+at the pinned baseline. Its service adoption uses the same routing adapter
+as interactive attach. Check actual hybrid bindings for each service.
+
+Actor-only factory selection requires both `PREVIEW_ACTOR_LIVE_ENABLED` and
+`FACTORY_PREVIEW_USE_ACTOR_LIVE`. The selector sees adopted services.
+Review additional runtime targets, Dapr and peer dependencies, public
+origin support, fixtures and browser evidence before proposing a change.
+A Golden Service Tag alone does not demonstrate public origin support.
+Keep namespaced infrastructure development on `system-live`. Preserve the
+run's single writer, verification receipts and terminal cleanup at every placement.
+
+When a GitHub step fails, distinguish these operations.
+
+- PR or branch inspection uses the preview's source loader. See
+  [Placement and source loading](preview-workspace-attach-contract.md#placement-and-source-loading).
+- DevelopmentRun source materialization uses the dedicated preview workspace
+  seed endpoint. Check the pinned baseline and any bound rework head.
+- Factory publication uses the factory author identity and a head-fenced
+  branch. Check the publication runner and effect ledger. Verify the branch
+  and PR before retrying any ambiguous result. A successful checkout does
+  not demonstrate publication authority.
+
 ## Durable Identity
 
 Every receipt and output cursor binds at least:

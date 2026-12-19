@@ -120,18 +120,12 @@ For an `app-live` preview of a published branch or PR, use **RefSeed**.
   non-RefSeed refs stay clamped (`source-baseline-mismatch`). Omit
   `sourceRevision` when supplying a PR or branch ref.
 
-A factory-shaped single-receiver ephemeral **public** warm pool (owner
-`automation/preview-warm-pool`, `PREVIEW_WARM_POOL_SIZE=1`, `ephemeral`,
-`public`, `adopt=workflow-builder`, `TTL=24h`, `replaceBeforeExpiry=17h`, at
-the current baked baseline and catalog digest; `wfb#5370`, `stacks#17901`) lets
-a matching interactive or factory `app-live` launch adopt a Ready member in
-seconds instead of a 5–12 min cold boot. Adoption is a single owner-transfer
-PATCH fenced on `resourceVersion` (warm-pool→user, once); read `adoption.member`
-and wait on that name. Origin-demand yield gates on an awake Ready CR with a
-live `publicOrigin`. Stale or expiring members are torn down, never reused
-(Postgres advisory lock, 1 launch/tick, 5m cooldown, cold-boot fallback). If
->1 warm member appears or `preview_service_unavailable` occurs, set
-`PREVIEW_WARM_POOL_SIZE=0` in stacks first — do not delete members by hand.
+Check the broker's effective `PREVIEW_WARM_POOL_SIZE` and current inventory.
+Zero disables prewarmed vClusters. With a warm pool, a matching `app-live`
+launch may adopt an eligible member. Wait on the returned `adoption.member`
+and verify the generation after the fenced owner transfer. Leave stale
+members to signed teardown. Warm-pool capacity and hybrid service adoption
+are independent.
 
 ## Canonical Flow
 
