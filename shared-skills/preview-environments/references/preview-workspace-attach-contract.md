@@ -32,6 +32,35 @@ One single-writer lease fences every mutating surface per
     revokes the prior lease and allocates a higher `leaseEpoch`.
   - Active leases hold idle-sleep (`lease` owner) and block `reseed` (`write-lease-held`).
 
+## Placement and source loading
+
+| Goal | Launch and source | Evidence to check |
+| --- | --- | --- |
+| Iterate on a local Chat change with vCluster peers | Launch `app-live` with `services: ["workflow-builder"]` and omit `sourceRef`. After readiness, attach and sync the local files. | Confirm hybrid adoption from `get_preview_service_logs` reporting `container: "substrate-actor"`. A live lease alone does not identify placement. |
+| Load a published PR or branch into a vCluster | `app-live` with `sourceRef`, or the seed action after boot, uses the broker's PR/branch loader. | Check the applied head and seed state. Enabling hybrid adoption does not replace the GitHub checkout helper. |
+| Test an eligible service on an actor alone | Launch `app-actor-live` with `sourceRef`. The host reads a GitHub archive when the target differs from the baked revision. | Check actor bootstrap, source sync, migration and catalog results separately. A catalog error can follow a successful download. |
+
+Hybrid is a service placement within `app-live`. Check the host's
+`VCLUSTER_SUBSTRATE_ADOPTION_ENABLED` and `VCLUSTER_SUBSTRATE_ADOPTABLE_SERVICES`.
+The default adoptable list contains only `workflow-builder`. Other services
+continue in the vCluster. Check current eligibility before actor-only launches.
+
+For a local worktree, use `pnpm preview:attach` or acquire a `cli_worktree`
+lease with `attach_preview_workspace` and a unique `holderId`. For inline
+`sync_preview_workspace`, send the changes against the lease's `baseSha`
+within the service's sync roots, including deletions. Verify the returned
+paths and generation. Run any required cataloged commands against that same
+generation. Probe both new and retired routes. A 401 proves no authenticated
+access, even when the request specified `authMode: "preview_user"`. Verify a
+successful signed-in request before claiming the UI works. Detach the lease
+and tear down a disposable preview using its original generation identifiers.
+
+If the checkout helper reports `no_github_token`, check the handoff from the
+preview broker to the helper command. Agent MCP connections have separate
+credentials. Keep secrets out of ordinary workspace commands. A leased local
+sync can test a change while checkout is unavailable. It does not validate
+the PR loader.
+
 ## MCP Workspace & RefSeed Tools
 
 | Tool | Purpose & Key Semantics |
