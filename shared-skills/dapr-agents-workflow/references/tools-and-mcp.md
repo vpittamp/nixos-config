@@ -2,7 +2,7 @@
 
 These examples apply to standalone Dapr Agents applications. For a saved
 Workflow Builder agent, use `workflow-builder` and its MCP connection guide.
-Choose an eligible connection ID from `lab_catalog` with `{"view":"mcp"}`.
+Choose an eligible connection ID from `chat_catalog` with `{"view":"mcp"}`.
 Keep local commands, provider credentials and arbitrary URLs out of agent
 packages and workflow scripts.
 

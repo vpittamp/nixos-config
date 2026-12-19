@@ -5,7 +5,7 @@ Keep secrets out of tool arguments, prompts, packages, scripts and logs.
 
 | Operation | Where to configure it | Reference to use |
 | --- | --- | --- |
-| Give an agent external MCP tools | **MCP connections → Studio** | Use [the connection ID and approved tools](mcp-connections.md) from `lab_catalog` with `{"view":"mcp"}`. |
+| Give an agent external MCP tools | **MCP connections → Studio** | Use [the connection ID and approved tools](mcp-connections.md) from `chat_catalog` with `{"view":"mcp"}`. |
 | Call an app action | **Integrations** | Inspect the action's schema and use the app connection it expects. |
 | Use a generated action | **API credentials** | Find a compatible `externalId` using `credentials_list` with `actionSlug`. |
 | Store a repository or custom tool secret | **Credentials** | Copy **Store ID** and **Credential ID** from the same store. A repository must also be attached to the session. |
@@ -32,7 +32,7 @@ organization-wide sharing. An absent workspace cannot grant that scope.
    display name and smallest required set of bare hosts.
 3. Use `credentials_verify` with the API credential's `externalId` to run
    a live read-only probe. Use that ID for `connection` in an action call,
-   or `credential` in Lab's `add_action`. A host default affects other calls
+   or `credential` in Chat's `add_action`. A host default affects other calls
    in the workspace. Set it only when that scope is intended.
 
 ## Change or end access

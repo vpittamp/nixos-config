@@ -84,7 +84,7 @@ conformance-verified CNCF Apache-2.0 Dapr durable executors with cross-provider
 separation: `DEFAULT_FACTORY_BUILDER_PROFILE = "codex-executor-py"`,
 `DEFAULT_FACTORY_PHASE_RUNTIME = "claude-executor-py"`, and
 `DEFAULT_DEVELOPMENT_BUILDER_PROFILE = "codex-executor-py"`. The registry's
-`defaultRuntimeId` for interactive drafts and Agent Lab remains `dapr-mastra`
+`defaultRuntimeId` for interactive drafts and Chat configuration remains `dapr-mastra`
 (`legacyDefaultRuntimeId` preserves old unstamped Python records), and stored
 policies keep their recorded runtimes. Read `builderProfile`, `phaseRuntime`,
 published role packages and effective agent configuration for the particular
