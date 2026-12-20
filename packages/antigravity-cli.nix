@@ -1,5 +1,5 @@
 # Google Antigravity CLI (`agy`) — Google's Gemini-CLI successor.
-# Version 1.5.13 includes Gemini 4 Argon and updated model catalogs.
+# Version 1.5.13 defaults to Gemini Neon and updated model catalogs.
 { lib
 , stdenvNoCC
 , fetchurl
@@ -69,7 +69,7 @@ if [ "\$has_model" -eq 0 ]; then
       exec "$out/libexec/antigravity" "\$@"
       ;;
     *)
-      exec "$out/libexec/antigravity" --model gemini-4-argon "\$@"
+      exec "$out/libexec/antigravity" --model gemini-4-neon "\$@"
       ;;
   esac
 else

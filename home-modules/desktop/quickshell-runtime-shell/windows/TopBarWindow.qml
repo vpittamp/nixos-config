@@ -2780,6 +2780,7 @@ PanelWindow {
             id: agentUsageCard
             readonly property string currentId: root.currentAgentUsageId
             readonly property var record: root.currentAgentUsageRecord
+            readonly property bool hasLocalStats: !!(record && record.hasLocalStats !== false)
             readonly property var limits: root.agentUsageLimits(record)
             readonly property var days: root.agentUsageDays(record)
             readonly property var models: root.agentUsageModels(record)
@@ -2981,13 +2982,18 @@ PanelWindow {
                     }
                 }
 
-                Rectangle { Layout.fillWidth: true; height: 1; color: colors.lineSoft }
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: colors.lineSoft
+                    visible: agentUsageCard.hasLocalStats || agentUsageCard.days.length > 0 || agentUsageCard.models.length > 0
+                }
 
                 // Today.
                 Text {
                     font.family: Theme.fontFamily
                     Layout.fillWidth: true
-                    visible: !!agentUsageCard.record
+                    visible: agentUsageCard.hasLocalStats
                     text: agentUsageCard.record
                         ? "Today  ·  " + root.formatTokenCount(agentUsageCard.record.todayTotalTokens) + " tokens"
                           + "  ·  " + (Number(agentUsageCard.record.todayPrompts) || 0) + " prompts"

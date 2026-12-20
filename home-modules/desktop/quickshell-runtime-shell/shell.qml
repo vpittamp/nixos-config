@@ -761,6 +761,7 @@ ShellRoot {
     }
 
     function agentUsageLimitOrder(limit) {
+        if (/^3p\b/i.test(limit.label)) return 2;
         if (/^weekly\b/i.test(limit.label)) return 0;
         if (/\b(?:weekly|7[ -]*(?:day|d))\b/i.test(limit.label)) return 1;
         return 2;

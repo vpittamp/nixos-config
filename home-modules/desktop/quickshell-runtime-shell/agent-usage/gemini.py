@@ -3,9 +3,11 @@
 
 Local stats come from Antigravity CLI transcripts under
 ~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl;
-authoritative quota buckets and subscription tier come from the Cloud Code
-v1internal endpoints (loadCodeAssist, retrieveUserQuota,
-retrieveUserQuotaSummary) using the CLI's keyring or file OAuth credentials.
+authoritative quota buckets come from Antigravity CLI's built-in `/usage`
+print-mode command (`antigravity -p /usage --output-format json`) so the top
+bar and popup match `/usage` in the terminal exactly, with Cloud Code
+v1internal (`loadCodeAssist`, `retrieveUserQuota`, `retrieveUserQuotaSummary`)
+providing the subscription tier label and fallback when the CLI is unavailable.
 """
 
 from __future__ import annotations
@@ -36,6 +38,8 @@ OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
 PROBE_MIN_INTERVAL_SECONDS = 15
 SCAN_REUSE_SECONDS = 20
 LIMITS_ONLY_REUSE_SECONDS = 900
+TIER_REUSE_SECONDS = 86400
+CLI_USAGE_TIMEOUT_SECONDS = 25
 
 MODEL_SELECTION_RE = re.compile(r"Model Selection` from [^\s]+ to ([^.\n]+)\.")
 
@@ -321,11 +325,25 @@ def load_file_credentials() -> tuple[str, str, int]:
   return "", "", 0
 
 
-def discover_oauth_clients() -> list[tuple[str, str]]:
-  agy_bin = shutil.which("agy") or f"/etc/profiles/per-user/{os.environ.get('USER', 'vpittamp')}/bin/agy"
-  agy_path = Path(agy_bin)
-  if not agy_path.is_file():
-    return []
+def find_antigravity_libexec() -> Path | None:
+  candidates: list[Path] = []
+  which_agy = shutil.which("agy")
+  if which_agy:
+    candidates.append(Path(which_agy))
+  user = os.environ.get("USER") or "vpittamp"
+  candidates.extend([
+    Path(f"/etc/profiles/per-user/{user}/bin/agy"),
+    Path.home() / ".nix-profile" / "bin" / "agy",
+  ])
+
+  agy_path: Path | None = None
+  for candidate in candidates:
+    if candidate.is_file():
+      agy_path = candidate
+      break
+  if agy_path is None:
+    return None
+
   libexec_path = agy_path
   try:
     head = agy_path.read_bytes()[:4096]
@@ -335,9 +353,14 @@ def discover_oauth_clients() -> list[tuple[str, str]]:
       if match:
         libexec_path = Path(match.group(1))
   except Exception:
-    return []
+    return None
 
-  if not libexec_path.is_file():
+  return libexec_path if libexec_path.is_file() else None
+
+
+def discover_oauth_clients() -> list[tuple[str, str]]:
+  libexec_path = find_antigravity_libexec()
+  if libexec_path is None:
     return []
 
   cache_file = cache_root() / "gemini-oauth-clients.json"
@@ -424,6 +447,11 @@ def normalize_reset_at(value: Any) -> str:
     return ""
   try:
     parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+      parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    # Unused buckets arrive from Antigravity CLI with Unix epoch (1970-01-01T00:00:00Z).
+    if parsed.timestamp() <= 86400:
+      return ""
     return parsed.isoformat()
   except Exception:
     return raw
@@ -437,7 +465,7 @@ def cloudcode_post(access_token: str, method: str, payload: dict[str, Any]) -> d
       "Authorization": "Bearer " + access_token,
       "Content-Type": "application/json",
       "Accept": "application/json",
-      "User-Agent": "antigravity/1.3.4 linux/amd64",
+      "User-Agent": "antigravity/1.5.13 linux/amd64",
     },
   )
   with urllib.request.urlopen(request, timeout=10) as response:
@@ -453,6 +481,142 @@ def used_percent_from_remaining(remaining: Any) -> float:
   if not (0.0 <= rem <= 1.0):
     return -1.0
   return max(0.0, min(1.0, 1.0 - rem))
+
+
+def parse_quota_summary_groups(groups: Any) -> list[dict[str, Any]]:
+  if not isinstance(groups, list):
+    return []
+
+  def is_gemini(group: dict[str, Any]) -> bool:
+    name = str(group.get("name") or group.get("displayName") or "").strip().lower()
+    if "gemini" in name:
+      return True
+    for bucket in group.get("buckets") or []:
+      if isinstance(bucket, dict):
+        bid = str(bucket.get("id") or bucket.get("bucketId") or "").strip().lower()
+        if bid.startswith("gemini-"):
+          return True
+    return False
+
+  valid_groups = [g for g in groups if isinstance(g, dict)]
+  valid_groups.sort(key=lambda g: 0 if is_gemini(g) else 1)
+
+  limits: list[dict[str, Any]] = []
+  seen_labels: set[str] = set()
+  for group in valid_groups:
+    gemini_group = is_gemini(group)
+    buckets = [b for b in (group.get("buckets") or []) if isinstance(b, dict) and not b.get("disabled")]
+    # Put weekly before 5-hour inside each group to match Claude/Codex ordering.
+    buckets.sort(key=lambda b: 0 if str(b.get("window") or "").strip().lower() == "weekly" else 1)
+    for bucket in buckets:
+      rem = bucket.get("remaining_fraction")
+      if rem is None:
+        rem = bucket.get("remainingFraction")
+      used = used_percent_from_remaining(rem)
+      if used < 0:
+        continue
+      window = str(bucket.get("window") or "").strip().lower()
+      bid = str(bucket.get("id") or bucket.get("bucketId") or "").strip().lower()
+      is_weekly = window == "weekly" or bid.endswith("-weekly")
+      reset = normalize_reset_at(bucket.get("reset_time") or bucket.get("resetTime"))
+      if gemini_group:
+        label = "Weekly (7-day)" if is_weekly else "Gemini (5-hour)"
+      else:
+        label = "3P Weekly (7-day)" if is_weekly else "3P Session (5-hour)"
+      if label in seen_labels:
+        continue
+      seen_labels.add(label)
+      limits.append({
+        "label": label,
+        "percent": used,
+        "resetsAt": reset,
+      })
+  return limits
+
+
+def probe_cli_usage() -> dict[str, Any]:
+  libexec_path = find_antigravity_libexec()
+  if libexec_path is None:
+    return {"ok": False, "missing": True}
+
+  command = [str(libexec_path), "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"]
+  try:
+    with tempfile.TemporaryDirectory(prefix="quickshell-agy-usage-") as cwd:
+      proc = subprocess.run(
+        command,
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=CLI_USAGE_TIMEOUT_SECONDS,
+        check=False,
+      )
+  except subprocess.TimeoutExpired:
+    return {
+      "ok": False,
+      "transport": True,
+      "helpText": "Timed out running Antigravity CLI `/usage`. Retrying shortly.",
+    }
+  except Exception:
+    return {"ok": False, "transport": True}
+
+  raw = (proc.stdout or "").strip()
+  if not raw:
+    return {"ok": False, "transport": proc.returncode != 0}
+
+  payload: dict[str, Any] | None = None
+  for line in reversed(raw.splitlines()):
+    line = line.strip()
+    if line.startswith("{") and line.endswith("}"):
+      try:
+        parsed = json.loads(line)
+        if isinstance(parsed, dict):
+          payload = parsed
+          break
+      except Exception:
+        continue
+  if payload is None:
+    return {"ok": False, "transport": True}
+
+  if str(payload.get("status") or "").upper() != "SUCCESS":
+    err = str(payload.get("error") or "").strip()
+    lower = err.lower()
+    if any(token in lower for token in ("not logged in", "sign in", "authenticate", "unauthenticated", "oauth")):
+      return {"ok": False, "authError": True, "helpText": AUTH_HELP}
+    return {"ok": False, "helpText": err or "Antigravity CLI `/usage` returned an error."}
+
+  cmd = payload.get("command") if isinstance(payload.get("command"), dict) else {}
+  data = cmd.get("data") if isinstance(cmd.get("data"), dict) else {}
+  limits = parse_quota_summary_groups(data.get("groups"))
+  if not limits:
+    return {
+      "ok": False,
+      "helpText": "Antigravity CLI `/usage` returned no quota buckets. Local stats are still shown.",
+    }
+  return {"ok": True, "limits": limits}
+
+
+def fetch_tier_label(access_token: str) -> str:
+  if not access_token:
+    return ""
+  try:
+    lca = cloudcode_post(
+      access_token,
+      "loadCodeAssist",
+      {
+        "metadata": {
+          "ideType": "ANTIGRAVITY",
+          "platform": "LINUX_AMD64",
+          "pluginType": "GEMINI",
+        }
+      },
+    )
+  except Exception:
+    return ""
+  paid_tier = lca.get("paidTier") if isinstance(lca.get("paidTier"), dict) else {}
+  current_tier = lca.get("currentTier") if isinstance(lca.get("currentTier"), dict) else {}
+  tier_label = str(paid_tier.get("name") or current_tier.get("name") or "").strip()
+  return "" if tier_label.lower() == "antigravity" else tier_label
 
 
 def probe_limits(access_token: str) -> dict[str, Any]:
@@ -491,60 +655,38 @@ def probe_limits(access_token: str) -> dict[str, Any]:
   limits: list[dict[str, Any]] = []
 
   try:
-    quota = cloudcode_post(access_token, "retrieveUserQuota", req_body)
-  except Exception:
-    quota = {}
-
-  gemini_used = -1.0
-  gemini_reset = ""
-  for bucket in quota.get("buckets") or []:
-    if not isinstance(bucket, dict):
-      continue
-    model_id = str(bucket.get("modelId") or "").strip().lower()
-    if not model_id.startswith("gemini-"):
-      continue
-    used = used_percent_from_remaining(bucket.get("remainingFraction"))
-    if used < 0:
-      continue
-    reset = normalize_reset_at(bucket.get("resetTime"))
-    if used > gemini_used or (used == gemini_used and reset and not gemini_reset):
-      gemini_used = used
-      gemini_reset = reset
-
-  if gemini_used >= 0:
-    limits.append({
-      "label": "Gemini (5-hour)",
-      "percent": gemini_used,
-      "resetsAt": gemini_reset,
-    })
-
-  try:
     summary = cloudcode_post(access_token, "retrieveUserQuotaSummary", req_body)
   except Exception:
     summary = {}
+  limits.extend(parse_quota_summary_groups(summary.get("groups")))
 
-  for group in summary.get("groups") or []:
-    if not isinstance(group, dict):
-      continue
-    group_name = str(group.get("displayName") or "").strip()
-    is_gemini_group = "gemini" in group_name.lower()
-    buckets = [b for b in (group.get("buckets") or []) if isinstance(b, dict) and not b.get("disabled")]
-    # Put 5-hour before weekly inside each group to match Claude/Codex ordering.
-    buckets.sort(key=lambda b: 0 if str(b.get("window") or "") != "weekly" else 1)
-    for bucket in buckets:
+  if not any(entry.get("label") == "Gemini (5-hour)" for entry in limits):
+    try:
+      quota = cloudcode_post(access_token, "retrieveUserQuota", req_body)
+    except Exception:
+      quota = {}
+
+    gemini_used = -1.0
+    gemini_reset = ""
+    for bucket in quota.get("buckets") or []:
+      if not isinstance(bucket, dict):
+        continue
+      model_id = str(bucket.get("modelId") or "").strip().lower()
+      if not model_id.startswith("gemini-"):
+        continue
       used = used_percent_from_remaining(bucket.get("remainingFraction"))
       if used < 0:
         continue
-      window = str(bucket.get("window") or "").strip().lower()
       reset = normalize_reset_at(bucket.get("resetTime"))
-      if is_gemini_group:
-        label = "Weekly (7-day)" if window == "weekly" else "Gemini (5-hour)"
-      else:
-        label = "3P Weekly (7-day)" if window == "weekly" else "3P Session (5-hour)"
-      limits.append({
-        "label": label,
-        "percent": used,
-        "resetsAt": reset,
+      if used > gemini_used or (used == gemini_used and reset and not gemini_reset):
+        gemini_used = used
+        gemini_reset = reset
+
+    if gemini_used >= 0:
+      limits.insert(0, {
+        "label": "Gemini (5-hour)",
+        "percent": gemini_used,
+        "resetsAt": gemini_reset,
       })
 
   if not limits:
@@ -589,6 +731,43 @@ def collect_limits(force: bool) -> dict[str, Any]:
   cached = read_fresh_json(probe_cache, float("inf")) or {}
   fallback = usable_cached_limits(cached)
   cached_tier = str(cached.get("tierLabel") or "")
+  tier_fetched_at = number(cached.get("tierFetchedAtMs")) / 1000
+
+  fetched_at = number(cached.get("fetchedAtMs")) / 1000
+  if fallback and not force and time.time() - fetched_at < PROBE_MIN_INTERVAL_SECONDS:
+    result["limits"] = fallback
+    result["tierLabel"] = cached_tier
+    return result
+
+  cli_probe = probe_cli_usage()
+  if cli_probe.get("ok"):
+    tier_label = cached_tier
+    now_s = time.time()
+    if force or not tier_label or (now_s - tier_fetched_at >= TIER_REUSE_SECONDS):
+      access_token, _ = resolve_access_token()
+      refreshed_tier = fetch_tier_label(access_token)
+      if refreshed_tier:
+        tier_label = refreshed_tier
+        tier_fetched_at = now_s
+    result["limits"] = cli_probe["limits"]
+    result["tierLabel"] = tier_label
+    write_json(
+      probe_cache,
+      {
+        "fetchedAtMs": round(now_s * 1000),
+        "tierLabel": tier_label,
+        "tierFetchedAtMs": round(tier_fetched_at * 1000) if tier_label else 0,
+        "limits": cli_probe["limits"],
+      },
+    )
+    return result
+
+  if cli_probe.get("authError"):
+    result["limits"] = fallback
+    result["tierLabel"] = cached_tier
+    result["usageStatusText"] = "Waiting for auth"
+    result["authHelpText"] = str(cli_probe.get("helpText") or AUTH_HELP)
+    return result
 
   access_token, had_creds = resolve_access_token()
   if not access_token:
@@ -597,34 +776,30 @@ def collect_limits(force: bool) -> dict[str, Any]:
     result["usageStatusText"] = "Sign-in expired" if had_creds else "Waiting for auth"
     return result
 
-  fetched_at = number(cached.get("fetchedAtMs")) / 1000
-  if fallback and not force and time.time() - fetched_at < PROBE_MIN_INTERVAL_SECONDS:
-    result["limits"] = fallback
-    result["tierLabel"] = cached_tier
-    return result
-
   probe = probe_limits(access_token)
   if probe.get("ok"):
+    now_s = time.time()
     result["limits"] = probe["limits"]
     result["tierLabel"] = str(probe.get("tierLabel") or cached_tier)
     write_json(
       probe_cache,
       {
-        "fetchedAtMs": round(time.time() * 1000),
+        "fetchedAtMs": round(now_s * 1000),
         "tierLabel": result["tierLabel"],
+        "tierFetchedAtMs": round(now_s * 1000) if result["tierLabel"] else 0,
         "limits": probe["limits"],
       },
     )
     return result
 
-  if probe.get("transport"):
+  if probe.get("transport") or cli_probe.get("transport"):
     result["retryAdvised"] = True
   result["tierLabel"] = str(probe.get("tierLabel") or cached_tier)
   if fallback:
     result["limits"] = fallback
   else:
     result["usageStatusText"] = "Antigravity limits unavailable"
-    result["authHelpText"] = str(probe.get("helpText") or AUTH_HELP)
+    result["authHelpText"] = str(probe.get("helpText") or cli_probe.get("helpText") or AUTH_HELP)
   return result
 
 
