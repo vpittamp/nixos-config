@@ -24,6 +24,18 @@
       "prompt": "A new active runtime has a passing static suite but a skipped live lane and dispatch returns 409. Can I set conformanceVerified?",
       "expected_output": "Require both static and live PASS for this active registry entry. Keep the flag false, run the missing live lane and verify the merged evidence and generated copies. Explain the explicitly scoped test-only override and its degraded event. Distinguish unverified from retired and never patch a deployed registry.",
       "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "Google conformance got ERR_DIRECT_INVOKE for agent-exec-6a11afe5b89bde60946e. Another probe reports a successful parent despite session.error. Can I mark both verified?",
+      "expected_output": "Match the exact execution and runtime. Resolve its linked agent-host-agent-exec-6a11afe5b89bde60946e pod IP on port 8002 for each request. Shared harnesses retain Dapr routing. Check the terminal outcome, child return, event errors, matching tool result with both ordered markers and final DONE line. Rerun any failed or unexercised checks. Keep the verification flag unchanged until both committed lanes pass.",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "The live probe got HTTP 409 on Mastra delete and native resume. Should the test accept any conflict?",
+      "expected_output": "First confirm the exact missing-instance 404. Mastra repeats the specific Lifecycle Controller manifest refusal. The native Python delete checks the instance and alreadyGone plus isComplete. Native resume needs the exact checkpoint-retention-authority-http-409 message. Reject generic conflicts and do not bypass the controller.",
+      "files": []
     }
   ]
 }
