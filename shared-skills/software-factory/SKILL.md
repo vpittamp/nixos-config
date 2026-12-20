@@ -98,6 +98,23 @@ binding. For preview placement or GitHub delivery failures, use the
 `preview-environments` skill's DevelopmentRun contract and check the specific
 source operation before changing credentials or retrying a publication.
 
+For an eligible live attempt, inspect its stored preview placement,
+`serviceReceivers` and verification receipts separately. A standalone
+service does not change the builder runtime. The workspace policy can
+authorize one trial using `previewServicePilot` with a `cardId` and
+`placement` of `standalone` or `hybrid`. Use this only on a host that
+supports the field. Read back the policy and preserve all other fields.
+Removing a trial only affects future decisions. A trial never forces a
+source-only plan onto the live lane.
+
+The initial trial requires a fresh, single-service Workflow Builder issue,
+a dedicated Google builder, a public preview and a typed GET of `/api/health`.
+Only TypeScript changes under `src/routes/api/health/` qualify. Additional
+peers, browser work, fixture data, runtime canaries or a linked head keep
+the standard path. Require the pinned full check on an isolated worker,
+exact source and branch read-back, sealed evidence and the signed cleanup
+ticket. A missing proof stops expansion.
+
 Independent reviews (including Opus 5.5 reviews) run natively on standing Tier A
 **`claude-executor-harness` (`2/2` HA + PDB)** paired with **Agent Substrate
 `v1.1.0` gVisor Actor Hands** (`shared-harness-substrate`, `#6222`/`#6239`)

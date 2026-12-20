@@ -36,14 +36,17 @@ One single-writer lease fences every mutating surface per
 
 | Goal | Launch and source | Evidence to check |
 | --- | --- | --- |
-| Iterate on a local Chat change with vCluster peers | Launch `app-live` with `services: ["workflow-builder"]` and omit `sourceRef`. After readiness, attach and sync the local files. | Confirm hybrid adoption from `get_preview_service_logs` reporting `container: "substrate-actor"`. A live lease alone does not identify placement. |
-| Load a published PR or branch into a vCluster | `app-live` with `sourceRef`, or the seed action after boot, uses the broker's PR/branch loader. | Check the applied head and seed state. Enabling hybrid adoption does not replace the GitHub checkout helper. |
-| Test an eligible service on an actor alone | Launch `app-actor-live` without `sourceRef` for the baked baseline and local sync. For a PR or branch, supply `sourceRef`. The host reads a GitHub archive when the target differs from the baked revision. | Check actor bootstrap, source sync, migration and catalog results separately. A catalog error can follow a successful download. |
+| Work on the UI with published peers | Select `app-live`. Include the peers in `services` and only `workflow-builder` in `adopt`. Omit `sourceRef`. | Confirm the request and writer, then read the adopted receivers. |
+| Start from a PR or branch | Use `pr/<n>` or `branch/<name>` in `sourceRef`. Omit `profile` for Automatic. | Confirm the applied head, matching runtime generation and any fixture receipt. |
+| Run one service alone | Set both `services` and `adopt` to the eligible service. Use `app-actor-live` to require standalone placement. | Check bootstrap, sync, migration and catalog results separately. |
+| Require pod receivers | Set `podsOnly: true`. | Confirm the policy and actual receiver after adoption. |
 
-Hybrid is a service placement within `app-live`. Check the host's
+Hybrid is a placement within `app-live`. The host checks
 `VCLUSTER_SUBSTRATE_ADOPTION_ENABLED` and `VCLUSTER_SUBSTRATE_ADOPTABLE_SERVICES`.
-The default adoptable list contains only `workflow-builder`. Other services
-continue in the vCluster. Check current eligibility before actor-only launches.
+The default eligible service is `workflow-builder`. Check `serviceReceivers`
+on the requested generation after adoption. A hybrid actor uses the
+vCluster's peers. A missing or stale binding cannot prove the current
+receiver. A lease alone proves no service placement.
 
 For a local worktree, use `pnpm preview:attach` or acquire a `cli_worktree`
 lease with `attach_preview_workspace` and a unique `holderId`. For inline
@@ -62,18 +65,38 @@ and `test-unit` give a quick smoke test. The full `check` exceeds the
 sized coding workspace for it. For factory verification see the
 [DevelopmentRun contract](development-run-contract.md#factory-placement-and-github-operations).
 
-If the checkout helper reports `no_github_token`, check the handoff from the
-preview broker to the helper command. Agent MCP connections have separate
-credentials. Keep secrets out of ordinary workspace commands. A leased local
-sync can test a change while checkout is unavailable. It does not validate
-the PR loader.
+For PR and branch seeds the host rechecks the canonical ref, reads a
+GitHub archive by exact commit, compares the receiver manifest and applies
+changes and deletions. Inspect repository access, ref movement, allowed
+roots, digest and applied revision. GitHub credentials stay with the reader.
+A local sync cannot qualify this path. Agent MCP accounts and the factory
+author use separate credentials.
+
+## Cleanup evidence
+
+Retain the original signed ticket and check the exact request and source.
+A null ticket records an already absent target. It cannot prove cleanup.
+
+For `kind: standalone-actor`, check `actorsAbsent`, `originBindingsAbsent`,
+`databaseAbsent`, `roleAbsent`, `checkpointsReconciled` and `environmentAbsent`.
+A checkpoint borrowed by a live fork can remain. The factory can recover
+a lost reply from the original project's durable receipt.
+
+For a vCluster preview, check all twelve controller observations.
+
+```text
+runnerSucceeded previewEnvironmentAbsent applicationAbsent
+agentRegistrationAbsent agentNamespacesAbsent databaseAbsent
+natsStreamAbsent headlampRegistrationAbsent tailnetEgressAbsent
+hostNamespaceAbsent storageScopeAbsent runnerIdentityAbsent
+```
 
 ## MCP Workspace & RefSeed Tools
 
 | Tool | Purpose & Key Semantics |
 | --- | --- |
-| `seed_preview_environment` | Post-boot RefSeed on a running user-owned preview (`pr/<n>`, `pull/<n>`, or `branch/<name>`). Acquires `head_seed` lease, hands over idle `host-dev` adoption (`#5797`), delta-syncs from GitHub, releases lease. |
-| `reseed_preview_environment` | Re-sync a running `pr/<n>` or `branch/<name>` preview to its ref's current GitHub head (`started \| queued \| unchanged`). Refused if slept, unseeded, wrong generation, or `write-lease-held`. |
+| `seed_preview_environment` | Switch a Ready user-owned preview to a published ref. The host fences the receiver set by generation and holds the standalone actor writer until the replacement, migrations and fixtures settle. |
+| `reseed_preview_environment` | Refresh the same ref, then wait for the expected applied head and runtime match. Resolve active writers or changed generations first. |
 | `attach_preview_workspace` | Acquire `session` (default) or `cli_worktree` write lease and idempotently adopt hot-reload receivers. Admin-only; supports `forceTakeover` + `takeoverReason`, `ttlSeconds` (60–86400). |
 | `sync_preview_workspace` | Push `source: { kind: "files", files }` or `{ kind: "session_workspace", sessionId? }` to one leased service. Default `mode: "merge"`; also `"replace"`. Persists durable overlay to MinIO. |
 | `run_preview_command` | Run a catalog-allowlisted command (`deps`, `migrate`, `test`, `seed-catalog`, etc.) inside an adopted preview service under the active lease. |

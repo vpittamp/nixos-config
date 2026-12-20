@@ -71,6 +71,16 @@ Key runtime parameters on `dev`:
   `bash deployment/scripts/agent-substrate/bootstrap-dev-atespace.sh` (or
   `kubectl-ate --context dev create atespace workflow-builder`).
 
+## Preview actors and factory validation
+
+Identify the resource owner before debugging. A service actor serves live
+code, a builder edits a repository, and a software-build worker checks an
+exact snapshot. They have different lifetimes and credentials. Check
+`get_preview_environment` for the service binding. A hybrid receiver uses
+the vCluster network while a standalone service uses its own database.
+Verify worker capacity, source digest and cleanup separately in the
+DevelopmentRun. See the `preview-environments` and `software-factory` skills.
+
 ## Golden Repo Tags (`~8.65s` CoW Boot)
 
 `POST /api/internal/substrate/golden-tags` (`wfb#6234`, `#6236`, Bearer

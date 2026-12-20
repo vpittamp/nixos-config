@@ -74,18 +74,18 @@ package with `await agent(prompt, { agent: slug })` and look up workflow
 actions with `list_available_actions`. Validate before saving. Run when
 requested and inspect the result.
 
-Preview development uses an `app-live` or `system-live` PreviewEnvironment
-(wait server-side via `get_preview_environment` `waitFor: "ready"`). Two
-`PreviewWriteLease`-exclusive paths operate on a Ready user-owned preview:
-1) **Live Workspace Attach** (`attach_preview_workspace`, `sync_preview_workspace`,
-`run_preview_command`, `verify_preview_workspace`, `deliver_preview_workspace`,
-`detach_preview_workspace`, `restore_preview_baseline`, or local
-`pnpm preview:attach <preview> [--watch]`) for fast delta hot-reload; or
-2) **Canonical `DevelopmentRun`** (`development_run_start`, compiling immutable
-plan/execution over the internal `preview-host-development` workflow, which
-generic workflow start tools reject). Use `preview-environments` for the full
-lifecycle (including RefSeed `pr/<n>`/`branch/<name>`, durable overlays, and
-teardown).
+## Preview changes
+
+Use `list_preview_services` and `launch_preview_environment`. Omit `profile`
+for Automatic, select `services` and name the live subset in `adopt`.
+Request `podsOnly: true` to keep receivers on pods across edits. Use
+`launch_system_preview_environment` for admitted infrastructure changes.
+Wait for Ready, then verify the request ID, seed and `serviceReceivers`.
+
+Choose one writer. Use `attach_preview_workspace` for interactive edits or
+`development_run_start` for a canonical DevelopmentRun. Follow the
+`preview-environments` skill for source refs, sync, verification and cleanup.
+The internal `preview-host-development` workflow rejects generic starts.
 
 Prefer Workflow MCP or the UI. The bundled
 `scripts/upsert-workflow.py <workflow.json>` is a secondary authenticated BFF
