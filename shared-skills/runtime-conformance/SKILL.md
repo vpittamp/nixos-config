@@ -65,8 +65,14 @@ it via `sys.path`, no service imports another):
   /api/v2/agent-runs/{id}/status?summary=true` returns `runtimeStatus` +
   `runtime_status`; a missing id is 404 with detail exactly
   `Agent run not found`; `?includeOutput=true` adds `output` for TERMINAL runs
-  only; terminate and delete are idempotent on gone ids; pause/resume delegate
-  to the Dapr client.
+  only. Repeat terminate on a confirmed missing id. Executor hosts return 2xx
+  for repeat deletion of an absent id and delegate pause and resume to Dapr.
+  A native Python host must confirm `alreadyGone` and `isComplete` for that id.
+  Mastra requires a Lifecycle Controller manifest for deletion. Expect HTTP
+  409 with `agent history purge requires a Lifecycle Controller manifest` on
+  both unmanifested attempts. The native Python and Mastra hosts require
+  `checkpoint-retention-authority-http-409` on resume of the missing id.
+  Reject other conflicts and any response from an unintended host.
 - `results.py` — `ResultsFile` / `CheckResult`, lanes `static` and `live`.
   Verdict: PASS iff every check PASS; SKIPPED iff any SKIPPED and none FAIL;
   otherwise FAIL; MISSING with no results.
@@ -161,12 +167,18 @@ for vocabulary and childInput acceptance).
 
 1. Launch one run per runtime with Workflow MCP `run_workflow_script` on the
    saved workflow (`workflowName: "runtime-conformance-live"`, with
-   `args` containing `agent`, `label` and `holdSeconds`). Resolve current saved proof agents by their immutable
-   runtime id: `dapr-mastra` and `dapr-agent-py` resolve to `harness` +
-   `agent-substrate`, `*-executor-py` runtimes resolve to `per-session-pod` (or
-   Tier A `*-executor-harness` when shell-free under `runtimeIsolation: "auto"`
-   or `shared-harness-substrate`), and the two CUA runtimes resolve to
-   `per-session-pod`. `holdSeconds` keeps the host open while the runner probes it.
+   `args` containing `agent`, `label` and `holdSeconds`). First use
+   `get_workflow_context` and verify the owner, project and saved agent
+   version. Pick a probe agent with a shell. Give each run a distinct label
+   of 1–96 letters, digits, underscores or hyphens. Use a hold time of 1–180
+   whole seconds. A 90-second hold worked on dev. One foreground command
+   prints `CONFORMANCE-<label>-START`, waits and prints the matching end
+   marker. Its successful result must match the call ID and show both
+   markers in order. The last reply line must be `DONE <label>`.
+   The two native runtimes use a shared harness and actor. Executor sessions
+   can use a dedicated pod, a team or execution pod, or a shared harness.
+   Verify the recorded runtime and host for this execution before interpreting
+   the result. The two CUA runtimes use dedicated pods.
 2. Run ONE PROCESS PER EXERCISED RUNTIME, IN PARALLEL, each into its own
    scratch results file. Per-session hosts are reaped at terminal, so a serial
    runner arrives after the pod is gone.
@@ -186,11 +198,25 @@ for vocabulary and childInput acceptance).
    through the `ResultsFile` API (`load`, `lane("live")[rid]`, `save(path,
    commit=...)`), then run the gate with `--write-doc`.
 
-Transport used by the runner (the `session-host-transport.ts` rule): from the
-BFF pod's daprd, `http://localhost:3500/v1.0/invoke/<app-id>/method/...` for
-harness hosts; pod IP `:8002` (direct-host) only for dedicated
-`agent-session-*` per-session pods. After a host is reaped the
-child's return dict is read from the parent's orchestrator history rows in
+Use one isolated execution per runtime. The runner reads the current
+CNPG primary in a read-only transaction. It requires exactly one child
+linked by `workflow_execution_id` or `parent_execution_id` and checks
+the recorded runtime. An ambiguous child or missing primary leaves a
+gap in the evidence. Rerun that check after resolving the cause.
+
+Confirm `get_execution_status.terminalOutcome` for each execution. A
+successful parent cannot cover a child error, an unrelated return or a
+missing tool result. A terminal host must return the matching child's
+successful output. If no in-flight status was observed, the output timing
+check stays unexercised.
+
+Follow `session-host-transport.ts`. A shared harness uses its BFF sidecar
+route `http://localhost:3500/v1.0/invoke/<app-id>/method/...` even with an
+actor workspace. A linked `agent-session-*`, `agent-team-*` or `agent-exec-*`
+host uses the current `agent-host-<app-id>` pod IP on port 8002. Resolve
+the address on every call. A missing or mismatched link stops the direct
+probe. Never send control requests until the missing id returns the exact
+404 detail. After a pod is reaped, recover the child return from
 `wfstate_state` (`encode(value,'escape')`, then unescape). A transport loss
 mid-probe records SKIPPED, never a verdict. Every individual HTTP fetch has a
 five-second `AbortSignal` deadline inside the larger command timeout, so a

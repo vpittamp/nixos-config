@@ -161,9 +161,9 @@ Built on CNCF Apache-2.0 `dapr-agents==1.1.1` (`AgentExecutorBase`) +
   `continue_as_new()` rollover (`#5634`), second-strike `max_approval_rounds`
   (`#5637`), native Substrate checkpoints (`SyncSuspendActor` + `CreateTag`,
   `#6225`/`#6229`/`#6237`) or S3 checkpoints (`#5608`), and allowlisted `Skill`.
-- **Transport & tracing (`session-host-transport.ts`):** dedicated
-  `agent-session-*` pods use pod IP `:8002`; harnesses use Dapr invoke;
-  Substrate hands use SPIFFE mTLS via `atenet-router:443`. `call_llm` spans
+- **Transport** (`session-host-transport.ts`). Linked `agent-session-*`, `agent-team-*`
+  and `agent-exec-*` hosts use the current pod IP on port 8002. Harnesses use
+  Dapr invoke. Substrate hands use SPIFFE mTLS through `atenet-router:443`. `call_llm` spans
   attribute to the harness; tool spans stitch across 8 services (`ate-api-server`,
   `atenet-router`, `atenet-egress`, `atelet` Unix-socket OTLP relay `#4364`,
   `sandbox_executor`, `#6224`). Use `agent-substrate` for Golden Repo Tags
@@ -444,10 +444,10 @@ and patch diffs are UI/API surfaces (`list_code_checkpoints`,
   `list_code_versions`, `promote_run_to_pr`, `chat_list_code_checkpoints`,
   `restore_session_checkpoint`, `promote_session_checkpoint_to_pr`,
   `rewind_session_context`, and `stop_workflow_execution`.
-- A checkpoint is `durable` only once pushed to the in-cluster checkpoint remote
-  (`remoteStatus: pushed`). Only durable checkpoints can be restored;
-  `restore_session_checkpoint` hard-resets the target session workspace to that
-  commit, and `rewind_session_context` rewinds session conversation context.
+- Restore only durable checkpoints (`remoteStatus: pushed`). `fileCount` is
+  the delta from the parent. A snapshot with zero changes can retain earlier
+  edits. `restore_session_checkpoint` resets the target workspace to that
+  commit. `rewind_session_context` rewinds the conversation.
 - Generic dynamic-script resume-after-edit, per-tool execution checkpoints, and
   terminal checkpoint continuations are UI/API surfaces (not MCP tools). Resume
   starts a NEW run from a terminal source, replaying unchanged calls from the

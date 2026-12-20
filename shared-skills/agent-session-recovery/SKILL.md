@@ -34,6 +34,20 @@ workspace rows alone is insufficient; standing `dapr-mastra-harness`,
 `dapr-agent-harness`, and Tier A `*-executor-harness` Deployments are
 intentional services. `submission-ready` is terminal without source delivery.
 
+For DevelopmentRun cancellation, wait for `development_run_get` with
+`waitFor: "settled"`. Check the execution, lease, command ID, evidence
+status and durable recovery checkpoint. Repeating a request uses the same
+idempotency key. Allow telemetry to settle after session termination.
+
+`fileCount` and `changedFiles` on a code checkpoint describe the delta
+from `beforeSha` to `afterSha`. A turn checkpoint can already contain the
+edit when cancellation captures another snapshot. Zero changes can be
+correct. Check the parent chain and remote status. For an authorized
+recovery, hand off the exact durable checkpoint, read the file first
+and compare its content and hash before allowing edits. For the Google
+actor builder also match `session.development_delivery` to the applied
+generation, digest and operation before `session.status_idle`.
+
 Reuse qualified checkpoint/closure evidence at its recorded subject; a fresh
 start is valid when requested or the old history cannot be safely continued.
 Do not treat this skill as authority for a fault injection, runtime-state edit
@@ -198,20 +212,28 @@ Mastra-specific resiliency and telemetry before treating a quiet run as wedged:
 
 ## Forensics Recipes (dev)
 
-Resolve the CNPG primary dynamically by label (never hardcode a pod ordinal):
+For each read, resolve exactly one CNPG primary. Substitute the verified
+IDs in the queries below. Pass one query at a time to `read_session_query`.
 
 ```bash
-PRIMARY=$(kubectl --context dev -n workflow-builder get pod \
-  -l cnpg.io/cluster=postgresql-cnpg,role=primary \
-  -o jsonpath='{.items[0].metadata.name}')
-PSQL="kubectl --context dev -n workflow-builder exec $PRIMARY -c postgres -- psql -U postgres -d workflow_builder -Atc"
+read_session_query() {
+  local primary
+  primary=$(kubectl --context dev -n workflow-builder get pod \
+    -l cnpg.io/cluster=postgresql-cnpg,role=primary \
+    -o jsonpath='{.items[*].metadata.name}') || return 1
+  [[ $primary =~ ^postgresql-cnpg-[0-9]+$ ]] || return 1
+  kubectl --context dev -n workflow-builder exec "$primary" -c postgres -- \
+    psql -X -q -v ON_ERROR_STOP=1 -U postgres -d workflow_builder \
+    -Atc "BEGIN READ ONLY; SET LOCAL statement_timeout='10s'; $1; COMMIT"
+}
 ```
 
 Session for an execution:
 
 ```sql
-select id, runtime_app_id, runtime_sandbox_name
-  from sessions where id like 'dsw-%exec-<execId>%';
+select s.id, a.runtime, s.runtime_app_id, s.runtime_sandbox_name
+  from sessions s join agents a on a.id=s.agent_id
+ where s.workflow_execution_id='<execId>' or s.parent_execution_id='<execId>';
 ```
 
 Timeline (which pod emitted each event):
@@ -265,9 +287,12 @@ kubectl --context dev -n workflow-builder exec "$BFF" -c workflow-builder -- nod
   "fetch('http://localhost:3500/v1.0/invoke/<app-id>/method/api/v2/agent-runs/<instance>/status?summary=true&includeOutput=true').then(async r=>console.log(r.status, await r.text()))"
 ```
 
-Dedicated `agent-session-*` per-session pods are reached by pod IP `:8002`
-instead. Per-session hosts are reaped at terminal: probe while the run is
-running, and read the return dict from `wfstate_state` afterwards.
+For a direct host (`agent-session-*`, `agent-team-*` or `agent-exec-*`),
+match the session's recorded Sandbox to `agent-host-<app-id>`. Resolve
+that pod's current IP on port 8002 for each read. A recycled IP can reach
+a different session. Probe while the host is running. Once reaped, use
+the parent's `wfstate_state` and require the exact child `sessionId`.
+An actor workspace on a shared harness keeps the Dapr route above.
 
 ## Lifecycle tools in Workflow MCP
 
