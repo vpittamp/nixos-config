@@ -26,8 +26,15 @@ scope. In particular, historical pod-local loss controls do not establish
 every Agent Substrate (`agent-substrate`) or newer history/ContinueAsNew case.
 Ordinary workflow completion, a synthetic generator restart, and actual Dapr
 history replay are different evidence. Do not repeat an unaffected complete
-matrix for a new goal; recheck the affected contract boundary when its subject
-changes.
+matrix for a new goal. Recheck the affected contract boundary when its subject
+changes. A dedicated Google session cannot qualify the optional DevelopmentRun
+workspace actor. Verify the published builder, the credential-scoped loopback
+tools, checkpoint restoration before the first tool call and the
+`google-development-delivery-v1` replay marker. Require the final delivery
+receipt before success. Inspect the `session.development_delivery` event.
+The scan digest must match the current apply's full workspace digest and
+every source-sync target must agree on the receiver's projected digest.
+Test cancellation separately and check physical cleanup.
 
 ## Start From Source
 

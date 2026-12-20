@@ -114,7 +114,20 @@ sessions tracking the published agent.
 Use `chat_get_session` and `chat_apply_changes` for live edits on Mastra and
 Dapr Agents. To preview a natural-language edit, call `chat_copilot` with
 `apply: false`, inspect the exact mutations and submit only approved changes.
-Verify the applied revision and an actual tool result on the next turn.
 For other runtimes, configure the saved agent before starting a new chat.
+
+To verify a live attachment, use one approved read-only tool. Check the
+revision in `session.config_applied`. Dapr Agents can apply while idle.
+Mastra can apply on the next prompt. A saved revision can precede runtime
+application. Match `agent.tool_use` to a successful `agent.tool_result` by
+call ID and check the returned value. For an echo test use a unique input.
+A model can repeat that input without calling a tool.
+
+For a removal test, detach the entry with `remove_mcp` and send a new prompt.
+Check the new revision, absence of the connection in `chat_get_session`
+and absence of calls to that server after the change. Internal platform
+tools can remain available. If a long-running client still advertises
+`lab_catalog`, reconnect for a fresh tool list.
+
 Use `chat_branch_session` to compare experiments. Preserve session history
 unless discard is explicitly intended.

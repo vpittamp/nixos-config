@@ -9,7 +9,7 @@ path. Source types and live receipts remain authoritative.
 | --- | --- |
 | `development_run_list` | List DevelopmentRuns in the authenticated workspace. |
 | `development_run_start` | Compile and persist immutable run authority. |
-| `development_run_get` | Return plan, phase, gates, receipts, and next actions. Pass `view: "summary"` (<4 KB; `full` can exceed 60 KB) and `waitFor` (any run state or `"isFinal"`, up to `waitSeconds` 1–30s, 5s interval; `wait.reached: false` is never success). |
+| `development_run_get` | Read the plan, phase, gates, receipts and available actions. Use `view: "summary"` with `runId`. For `waitFor` choose a state, `"isFinal"` for the outcome or `"settled"` for terminal obligations. Inspect `wait.reached` before proceeding. |
 | `development_run_apply` | **Recovery-only** apply for runs without an interactive source-delivery session (rejected with `development_run_apply_supervised` when a supervised builder/watcher owns apply). |
 | `development_run_follow_output` | Read bounded exact-generation signals. |
 | `development_run_submit` | Preflight and create policy-owned linked delivery. |
@@ -149,8 +149,50 @@ Choose one of the five public builder profiles. New runs default to
 and `google-executor-py`. The two shared harness profiles are `dapr-mastra`
 and `dapr-agent-py`. Check the stamped runtime of an existing run.
 
-The application runs in the preview. The host session owns the source,
-its watcher and its credentials. For an actor-backed session check the
+For the optional Google workspace trial, use a manual `development_run_start`
+with `builderProfile: "google-executor-py"` and
+`builderAgent: "google-executor-py-substrate-development-v1"`. Check that the
+platform builder is published and the deployed executor supports
+`google-development-hand/v1`. The host pins its ID, version and workspace
+protocol. The user's linked Google account stays on the harness. The isolated
+actor owns `/sandbox/work/repo`. Only the platform builder can opt in.
+Leave the five default builders and factory profile unchanged.
+
+In **Development runs**, an admin can open **New run**, choose **Google
+Executor**, then select **Agent Substrate**. The default is **Dedicated pod**.
+Switching builders resets the workspace selection. **Targets** shows the
+preview service locations. Expand a run for its session workspace, pinned
+builder and verification receipts. Use the current builder session for sync.
+Handoffs of a pinned run keep that version. Start a new run to change it.
+
+Read `builder.workspaceKind` from the current `development_run_get` summary.
+For `actor`, use `DevelopmentReadySync`, `DevelopmentAwaitSync` and
+`DevelopmentFollowOutput` in that builder session. Hand off to validation
+with `DevelopmentCompleteSource`. For `pod`, use the dedicated builder's
+supervised CLI. If the observation is missing or stale, refresh the run
+before choosing a command. A profile alone cannot identify a workspace.
+
+Read the service locations independently in `generation.serviceReceivers`.
+If `generation.receiversOmitted` is positive, read the full run. Use a fresh
+`get_preview_environment` for live routing. The optional `checkPlan` is a
+reservation. Confirm execution from the validation receipt, applied digest,
+worker identity and cleanup proof.
+
+When `waitFor` is `validation-repair`, finish the edits and end the turn.
+The workflow sends a repair message to this session. Ordinary pending or
+deferred delivery can resume with `DevelopmentAwaitSync`. An automatic
+recovery copy (`awaiting-ready`) still needs `DevelopmentReadySync`.
+
+For a successful Google delivery, check the final `session.development_delivery`
+event for `delivered` or `nothing-to-deliver` with a verified explicit
+declaration. The host's `currentSourceDigest` binds the latest delivered apply to the
+full checkout scan. A newer queued apply invalidates the old operation.
+All `source-sync.v1` targets must agree on a single `appliedDigest` for the
+current run, execution and generation. That digest covers projected files,
+so it can differ from the checkout scan. A missing receipt blocks success.
+
+The application runs in the preview. The host session owns the checkout
+and source delivery. For an actor-backed session check the
 assigned `substrate://<atespace>/<actor>` reference, delivery of the requested
 checkout before the first turn, activation and exact-generation sync.
 For a dedicated pod check its generation and readiness. A shared harness can
@@ -200,6 +242,30 @@ preemption is attempted. Closing provider I/O and emitting
 `agent.turn_preempted` can shorten the active turn, but neither is terminal
 authority; the DevelopmentRun remains pending until durable runtime closure,
 physical restoration, and the evidence seal converge.
+
+After cancellation, read the same run with `waitFor: "settled"`. Check
+`progress.builderClosureComplete`, `progress.previewCleanupComplete`, and
+`progress.evidence` separately. A settled run can have abandoned evidence.
+Require `sealed` for proof. Retry an uncertain command with its original
+idempotency key. Use the host's current actions and `progress.recoveryOwner`
+to decide who can resume it. When `previewTeardown` is `verified` the run
+retains history and checkpoints, but a new lease cannot reuse that preview.
+If the teardown evidence is unavailable, resolve the generation first.
+Verify the signed teardown ticket independently of the run's cleanup status.
+
+In **Show history**, expand the run to read **Run cleanup**. A recorded
+path is historical. Open it only when the live inventory confirms the
+same ready generation and public address. Wake can change the address,
+and a different generation can reuse the old slot.
+
+For a Factory-managed preview, locate the same attempt in `get_factory_item`.
+A successful delivery records `output.deliveryEvidence.preview.teardown.ticket`.
+A later release, including one after cancellation, records
+`lifecycle.previewCleanup.ticket`. Match the name, request ID and source
+revision before calling `get_preview_teardown_status`. Require all six
+standalone checks or all twelve vCluster checks. Keep the signed ticket
+private. After deletion, another teardown request may have no current
+owner to authorize it.
 
 A checkpoint continuation from a terminal source is an independent recovery
 session, not a DevelopmentRun command. It retains read-only lineage but carries

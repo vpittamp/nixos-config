@@ -42,9 +42,12 @@
   `kimi-code-cli`, `claude-code-cli-glm`, `claude-code-cli`, `codex-cli`,
   `agy-cli`, `dapr-agent-py-local`, and `dapr-mastra-local` are retired.
 - **DevelopmentRun sync & watch:** confirm the session's workspace before
-  editing. An executor builder can use an Agent Substrate actor or a dedicated
-  pod. For an actor, check that the session owns it and source delivery
-  completed. A missing or mismatched actor blocks delivery. Dedicated pods supervise `wfb-development watch` (`#5598`; skipped on Tier A harnesses
+  editing. Executor builders use dedicated pods by default. The optional
+  `google-executor-py-substrate-development-v1` platform builder requires
+  the Google profile and an isolated actor. Check that the session owns the
+  actor. Use `DevelopmentReadySync`, `DevelopmentAwaitSync`,
+  `DevelopmentFollowOutput` and `DevelopmentCompleteSource` through the harness.
+  A missing or mismatched actor blocks delivery. Dedicated pods supervise `wfb-development watch` (`#5598`; skipped on Tier A harnesses
   or when `CLI_DEV_WATCH=0`), edit the seeded host checkout, and run
   `wfb-development await-sync --wait --repo <edited-checkout>` requiring
   `applied` before inspection across the primary checkout and every imported

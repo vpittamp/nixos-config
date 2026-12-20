@@ -81,6 +81,21 @@ the vCluster network while a standalone service uses its own database.
 Verify worker capacity, source digest and cleanup separately in the
 DevelopmentRun. See the `preview-environments` and `software-factory` skills.
 
+A manual Google workspace trial uses a shared executor paired with its own
+session actor. Confirm the pinned platform builder, owner, first-turn checkout,
+and `substrate://` binding. Check the scanned checkout and projected service
+digest against the same delivery operation. Require `builtinTools: []` on
+the shared builder. Run workspace commands through the assigned actor.
+A pending operation keeps the session available for a repair turn. Check the
+explicit delivery receipt before claiming success. Never copy a Google credential
+or a session token into the actor. Preserve the factory's separate builder
+and one-writer lease when testing a service receiver.
+
+The offline verification worker runs the check under a Linux child subreaper.
+If the checker reports unconfirmed process-group cleanup, keep the verdict
+failed even if the compiler printed zero errors. Match the worker UID, recipe,
+image and dependency digests, then verify physical teardown.
+
 ## Golden Repo Tags (`~8.65s` CoW Boot)
 
 `POST /api/internal/substrate/golden-tags` (`wfb#6234`, `#6236`, Bearer
