@@ -55,7 +55,22 @@ services, digests, versions, capacity, run IDs, or timings.
   NATS subjects, preview credentials, kubeconfigs, GitHub write targets, or
   provider secrets.
 
-## Choose A Profile
+## Choose source and placement
+
+For `launch_preview_environment` omit `profile` for **Automatic**.
+Choose `services` for the preview and `adopt` for the subset you want
+to edit. Include published peers in `services` when your change needs
+them. One eligible service without peers can start on a standalone actor.
+Automatic PR, branch and fixture launches keep vCluster pod receivers.
+In the UI start from **Published image**, **Local edits**, **Branch** or
+**Pull request**. Local edits require attaching a writer after launch.
+
+Use `podsOnly: true` if even later adoptions must stay on vCluster pods.
+Check `serviceReceivers` and the active lease before editing. A live
+receiver can be `vcluster-pod`, `standalone-actor` or `hybrid-actor`.
+Recheck `unknown` against the current request. The profile and the
+observed service placement answer different questions. Check the measured
+`bootSeconds` and current step before diagnosing a slow start.
 
 | Need                                                             | Profile              |
 | ---------------------------------------------------------------- | -------------------- |
@@ -99,16 +114,18 @@ files missing from the baked image cause route 500s. Rebuild and repin
 
 Choose [placement and source loading](references/preview-workspace-attach-contract.md#placement-and-source-loading)
 separately. For a local worktree, omit `sourceRef`, then attach and sync.
-For an `app-live` preview of a published branch or PR, use **RefSeed**.
-- **At launch:** pass `sourceRef: "pr/<n>"` (or `"pull/<n>"` for an open
-  same-repo PR) OR `"branch/<name>"` (valid git branch name). The broker boots
-  at the baked baseline and delta-seeds the ref head into selected services.
-- **Post-boot:** call `seed_preview_environment` (`name`, `sourceRef`) on a
-  Ready user-owned preview (acquires a `head_seed` lease, cleanly hands over any
-  idle `host-dev` adoption `#5797`, delta-seeds from GitHub, releases lease).
-- **Re-seeding:** call `reseed_preview_environment` to pull a newer pushed head
-  (`started | queued | unchanged`; refused when slept, unseeded, wrong
-  generation, or `write-lease-held`).
+For a published branch or PR, use **RefSeed**.
+- **At launch**, pass `sourceRef: "pr/<n>"` (or `"pull/<n>"` for an open
+  same-repo PR) or `"branch/<name>"`. The host resolves the published head.
+- **Switch refs** with `seed_preview_environment` (`name`, `sourceRef`) on a
+  Ready user-owned preview. The host checks the immutable generation and
+  takes a `head_seed` lease. The physical broker owns vCluster updates.
+  Standalone actors keep this lease until the update settles. A post-boot
+  switch replaces the selected source, including on return to the baked
+  revision. Fixture selection stays with that generation.
+- **Pick up new commits** with `reseed_preview_environment`. Wait for the
+  requested head and `seed.runtime.matchesHead`. An active writer, a stale
+  generation, a sleeping preview or a missing seed blocks a re-seed.
 - Readiness requires `seed.state === "seeded"` (and `seed.fixture.state ===
   "prepared"` when `acceptanceFixture` is set). `acceptanceFixture` works on
   both `pr/<n>` and `branch/<name>` launches (must include `workflow-builder`).
@@ -120,21 +137,18 @@ For an `app-live` preview of a published branch or PR, use **RefSeed**.
   non-RefSeed refs stay clamped (`source-baseline-mismatch`). Omit
   `sourceRevision` when supplying a PR or branch ref.
 
-Check the broker's effective `PREVIEW_WARM_POOL_SIZE` and current inventory.
-Zero disables prewarmed vClusters. With a warm pool, a matching `app-live`
-launch may adopt an eligible member. Wait on the returned `adoption.member`
-and verify the generation after the fenced owner transfer. Leave stale
-members to signed teardown. Warm-pool capacity and hybrid service adoption
-are independent.
+A zero `PREVIEW_WARM_POOL_SIZE` disables vCluster prewarming. For a warm
+adoption wait on `adoption.member` and verify the new generation after
+the ownership transfer. Hybrid service placement is independent.
 
 ## Canonical Flow
 
 1. Inspect `list_preview_services` and `list_preview_environments` (which
    project `receiverMode: baked | adopted-active | adopted-dirty`,
    `activeWriteLease`, and `idle` owners including `lease`).
-2. Launch `app-live` or `app-actor-live` (`launch_preview_environment`) or
-   `system-live` (`launch_system_preview_environment`). The server resolves
-   revisions and policy.
+2. Launch an application with `launch_preview_environment` or use
+   `launch_system_preview_environment` for infrastructure. Confirm the
+   selected services, ref and placement. The host resolves revisions and policy.
 3. Wait server-side with `get_preview_environment` + **`waitFor: "ready"`**
    (or `seeded`, `fixture-prepared`, `failed`, `terminal`; `waitSeconds` 1–30s,
    5s interval; `wait.reached: false` is never success) instead of manual
@@ -191,8 +205,8 @@ are independent.
    telemetry query.
 6. Release active leases/runs, re-read the preview generation, call
    `teardown_preview_environment`, and wait server-side with
-   `get_preview_teardown_status` + **`waitFor: "complete"`** until all 12
-   signed absence checks pass.
+   `get_preview_teardown_status` with **`waitFor: "complete"`** until the
+   signed generation passes every check for its placement.
 
 Honor server-issued next actions, typed failures, refresh delays, cursors, and
 generation fences. Generic workflow start, continuation, and promotion tools
@@ -388,21 +402,16 @@ For a changed development boundary, require fresh dev-cluster proof:
   duplicate idempotency keys create no duplicate delivery;
 - all runtimes expose full prompt/tool evidence and structured OTEL spans/metrics
   (`#5798`); UI, REST, MCP, and CLI agree on plan, gates, receipts, output, and
-  next actions; teardown passes all 12 signed absence checks.
+  next actions. Teardown passes the signed checks for that placement.
 
 Keep exact run IDs, SHAs, digests, signatures, and timings in machine-readable
 proof, not this skill.
 
 ## Teardown
 
-Never substitute raw deletion or namespace absence for the typed contract:
-
-```text
-runnerSucceeded previewEnvironmentAbsent applicationAbsent
-agentRegistrationAbsent agentNamespacesAbsent databaseAbsent
-natsStreamAbsent headlampRegistrationAbsent tailnetEgressAbsent
-hostNamespaceAbsent storageScopeAbsent runnerIdentityAbsent
-```
+Read [cleanup evidence](references/preview-workspace-attach-contract.md#cleanup-evidence)
+for the six standalone actor or twelve vCluster checks. Keep the signed
+ticket. A null ticket or a missing resource cannot prove cleanup.
 
 Cancel the DevelopmentRun first. A legacy preview-local active-use refusal must
 be handled through its owning legacy surface, then sealed or explicitly
@@ -411,7 +420,8 @@ generations and records evidence loss. Never remove finalizers to bypass owners.
 
 ## Readiness Stalls
 
-`PreviewEnvironment` status on the hub is lifecycle truth, and the controller
+For a standalone actor, inspect the host record, receiver and seed status.
+For vCluster previews, `PreviewEnvironment` on the hub owns readiness. The controller
 flips `Ready` only when the preview's Argo CD Application is Synced, Healthy,
 at the expected revision, AND its last sync `operationState.phase` is
 `Succeeded`. A sync that FAILS transiently and then self-heals leaves the app
