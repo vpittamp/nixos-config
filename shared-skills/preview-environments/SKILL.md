@@ -289,10 +289,10 @@ Builder runtime authority.
 
 Durable executor and preview-egress rules:
 
-- `claude-executor-py`, `codex-executor-py`, and `google-executor-py` supervise
-  `wfb-development watch` inside their pod lifespan (`#5598`, skipped on Tier A
-  shared harnesses or when `CLI_DEV_WATCH=0`) and capture durable S3 code
-  checkpoints on turn/finalize (`#5608`).
+- Default Claude, Codex and Google builders supervise `wfb-development watch`
+  in dedicated pods and capture turn and final checkpoints. The optional
+  [manual Google builder](references/development-run-contract.md) uses an actor
+  with harness delivery tools. Never start a second watcher.
 - Shell-free browser critic and baseline-capture agents route onto standing
   Tier A warm shared harnesses (`claude-executor-harness` `2/2` HA,
   `codex-executor-harness`, `google-executor-harness`) via

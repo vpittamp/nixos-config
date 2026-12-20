@@ -113,7 +113,33 @@ Only TypeScript changes under `src/routes/api/health/` qualify. Additional
 peers, browser work, fixture data, runtime canaries or a linked head keep
 the standard path. Require the pinned full check on an isolated worker,
 exact source and branch read-back, sealed evidence and the signed cleanup
-ticket. A missing proof stops expansion.
+ticket. A missing proof stops expansion. The typed proof must record
+`requestAuthentication: "anonymous"` for public readiness. A signed-in target
+can still serve a separate anonymous GET. Inspect the response artifact.
+
+Cold provisioning can outlast the owner's 90-second request deadline. The
+host can still be deciding that tick. It records a slow first binding before
+asking the owner to read again. A missed wake leaves the owner's timer intact.
+Check the claim, saved decision, request ID and active attempt before recovery.
+Never start a second writer to shorten the wait.
+
+A checker can also outlast a single CLI wait. For the same in-flight digest,
+repeat the bounded wait and inspect the verdict. An edit can invalidate the
+initial capture. Require a successful explicit sync for the finished tree.
+On a trial with an isolated full check, compare `details.preflightWorker` on
+the successful apply with `details.isolatedCheck` on validation. Match the
+receiver generation, applied digest and archive digest. Verify each worker's
+own operation ID and cleanup. A failed preflight can also retain its worker
+receipt and exit code. Changing the recipe requires a fresh reservation.
+
+When a checkpoint resumes a build, compare the preview name, request ID and
+source revision with the earlier reservation. The board and `get_factory_item`
+show the original placement for a confirmed resume. A new build reserves
+placement again and cannot inherit an actor or verification worker grant.
+An updated base may trigger a new verification and a new PR head. Recheck
+both the accepted source and the exact commit before reading review status.
+Use `development_run_get` with `waitFor: "settled"` for terminal cleanup.
+Factory-owned recovery stays with `repair_factory_item`.
 
 Independent reviews (including Opus 5.5 reviews) run natively on standing Tier A
 **`claude-executor-harness` (`2/2` HA + PDB)** paired with **Agent Substrate
@@ -190,7 +216,7 @@ Current delivery, CI, and archive timings:
   original archives (`#5390`).
 - CI triage classifies pre-pytest `uv` install timeouts as
   `uv-dependency-install-timeout` (strict positive allowlist, rerun cap 1,
-  `#5431`). `pr-checks.yml` runs 16 `unit-tests` shards, 2
+  `#5431`). `pr-checks.yml` runs 24 `unit-tests` shards, 2
   `mastra-runtime-tests` shards, 4-vCPU `component-tests`, isolated `setup-uv`
   `v2`/`v3` caches, and `pytest-xdist -n 4` on `orchestrator-tests` +
   `dapr-agent-py` (`#5433`, `#5437`).
