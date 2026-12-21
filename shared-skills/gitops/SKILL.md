@@ -105,12 +105,13 @@ lane resolves an existing image before it builds.
   `artifacts.taskrun.storage: ""`, `artifacts.oci.storage: ""`) using the
   rotated x509 key from the dedicated `tekton-chains-signer` 1Password vault
   (`TEKTON-CHAINS-SIGNER-X509`, namespaced `SecretStore/chains-signer`).
-- **Measured end to end (post-Option B / `F1` / `stacks#18836`).** Real
-  workflow-builder merges land live on `dev` at **p50 ~13.5 min / p90 ~14.7 min**
-  (build or reuse -> Chains sign -> `release-verifier` VSA + PR -> `release-verify`
-  + `stacks-ci-required` -> `merge-artifact-publication` -> Source Hydrator ->
-  Promoter -> dev ArgoCD). Build lanes carry `retries: 1`; failed PipelineRuns
-  are kept **7 days**; Tekton Results keeps **45 days** of history.
+- **Release batching & build-impact narrowing (Option B / `F1` + merge-to-deploy speedups).**
+  `releaseBatch` quiet/max-delay windows are tuned to `30s`/`120s`, and
+  `build-impact-policy.json` narrows `workflow-builder-dev` (converged with
+  Agent Substrate Golden Repo-Service Tags) and `s1-drift-tools` so ordinary
+  `workflow-builder` app/UI merges skip redundant dev-image builds. Build lanes
+  carry `retries: 1`; failed PipelineRuns are kept **7 days**; Tekton Results
+  keeps **45 days** of history.
 
 ## Protected source landing and factory automation
 

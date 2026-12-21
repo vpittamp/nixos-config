@@ -254,7 +254,7 @@ evidence through the existing archive contract without printing credentials.
 | Produce typed run artifacts      | `docs/workflow-artifacts.md`                                                           |
 | Query terminal/post-teardown evidence | `docs/execution-evidence.md` and Workflow MCP execution-evidence tools            |
 | Inspect or restore code / checkpoints | MCP: `list_code_versions`, `chat_list_code_checkpoints`, `restore_session_checkpoint`, `promote_session_checkpoint_to_pr`, `rewind_session_context` (per-tool execution checkpoints/diffs are UI/API) |
-| Resume or fork a run             | UI/API resume-after-edit surface (`docs/dynamic-script-workflows.md`; not an MCP tool); `development_run_fork` for DevelopmentRuns |
+| Resume, browse history, or fork | Interactive sessions: `resume_interactive_session` / `POST /api/v1/sessions/[id]/resume` + `list_chat_sessions` / `GET /api/v1/sessions` (`sort=recent`, `statusGroup`, `q`, `includePreviews`); workflows: UI/API resume-after-edit; DevelopmentRuns: `development_run_fork` |
 | Promote a run's code to a PR     | `promote_run_to_pr`                                                                     |
 | Edit prompts or presets          | Prompt Workbench components, prompt APIs, and current prompt docs                      |
 | Diagnose a rollout               | Use `gitops`                                                                           |
@@ -304,34 +304,36 @@ evidence through the existing archive contract without printing credentials.
   implement or describe a blanket prompt/tool-content redaction policy.
 - `workflowstatestore` is the sole actor/workflow store. Agent application state
   is separate and must remain non-actor state.
-- Nix-managed Codex runs Workflow MCP through a local STDIO proxy. Codex must
-  explicitly forward the available 1Password authentication path
-  (`OP_SERVICE_ACCOUNT_TOKEN` or `OP_BIOMETRIC_UNLOCK_ENABLED`) and the
-  desktop IPC/display variables needed by biometric unlock, plus the supported
-  `WFB_*` overrides, to that launcher. On NixOS the launcher must prefer
-  `/run/wrappers/bin/op` so 1Password desktop integration sees the security
-  wrapper; the direct store binary is only the headless fallback. The launcher
-  resolves the narrower workspace key and unsets the 1Password, desktop
-  IPC/display, and raw `WFB_API_KEY` variables before starting `mcp-remote`.
-  `Auth: Unsupported` is expected for this STDIO entry;
-  `Tools: (none)` together with a pre-initialize exit means launcher startup
-  failed, not that the Workflow MCP server has no tools.
-- Start with `get_workflow_context` and match the workspace and owner.
-  For an independent workflow, `stop_workflow_execution` takes `executionId`
-  and an optional mode. It defaults to `terminate`, requires `workflow:execute`
-  and is hidden from script-spawned sessions. Reconnect a client that cached
-  a previous release’s tool list. Check access before assuming a tool is absent.
-- Stop only a turn with `interrupt_interactive_session`. For an independent
-  session, `stop_interactive_session` takes only `sessionId` and preserves
-  durable history. Confirm through `get_interactive_session_stop_status`.
+- Nix-managed Codex runs Workflow MCP via a local STDIO proxy that forwards
+  1Password auth (`OP_SERVICE_ACCOUNT_TOKEN` or `OP_BIOMETRIC_UNLOCK_ENABLED`),
+  desktop IPC/display vars, and `WFB_*` overrides, preferring
+  `/run/wrappers/bin/op` on NixOS, resolving the narrower workspace key, and
+  unsetting 1Password/raw `WFB_API_KEY` before `mcp-remote` (`Auth: Unsupported`
+  is expected; `Tools: (none)` with pre-initialize exit means launcher failure).
+- Start with `get_workflow_context` and match workspace/owner. For independent
+  workflows, `stop_workflow_execution` (`executionId`, optional mode defaulting
+  to `terminate`) requires `workflow:execute` and is hidden from script-spawned
+  sessions. Reconnect clients caching older tool lists.
+- Stop a turn with `interrupt_interactive_session`, or end an independent
+  session preserving history with `stop_interactive_session` (`sessionId` only;
+  confirm via `get_interactive_session_stop_status`). Reopen ended interactive
+  sessions **in place on the same `sessionId`** via `resume_interactive_session`
+  (`sessionId`, optional `message`/`restoreWorkspace`; unattached workspace key
+  with `workflow:execute`) or `POST /api/v1/sessions/[id]/resume`
+  (`wfb#6438`/`#6439`/`#6441`): verifies checkpoints or starts a fresh workspace
+  honestly, seeds bounded `resumeTranscriptSeed` v1 across all 5 active runtimes,
+  stamps pre-resume `user.*` processed, and reactivates synthetic `team-run`
+  leads (legacy CLI `autoResume`/`resumeFromSessionId` deleted). Browse/search
+  prior chats via `GET /api/v1/sessions` (`source=direct`, `sort=recent`,
+  `statusGroup=all|active|ended|archived`, `offset`/`hasMore`, `includePreviews`,
+  message-text `q`, `PATCH { archived }`, `wfb#6440`) or `list_chat_sessions`.
 - HTTP 202 or `stopping` means the request is pending. For a workflow, poll
   `get_execution_status`. Check `terminalOutcome` separately. A workflow
   closure can leave a retained workspace.
-- Follow the owning parent for workflow children. An active DevelopmentRun
-  requires `development_run_cancel` and confirmation via `development_run_get`.
-  For a campaign-owned trial, use `cancel_evaluation_campaign` and inspect
-  `get_evaluation_campaign`. See `docs/dapr-workflow-purge-runbook.md` and
-  the `agent-session-recovery` skill for the lifecycle controls.
+- Follow the owning parent for workflow children: active DevelopmentRuns use
+  `development_run_cancel` + `development_run_get`; campaign trials use
+  `cancel_evaluation_campaign` + `get_evaluation_campaign` (see
+  `docs/dapr-workflow-purge-runbook.md` and `agent-session-recovery`).
 - If start returns HTTP 409 `instance_conflict_live`, inspect the owning
   application and surviving children. Keep the history intact until their
   closure is clear. A terminal row alone cannot authorize ID reuse.
@@ -440,26 +442,24 @@ and patch diffs are UI/API surfaces (`list_code_checkpoints`,
 
 ## Code Checkpoints, Replay, and Promotion
 
-- Registered Workflow MCP code/checkpoint/lifecycle tools are
-  `list_code_versions`, `promote_run_to_pr`, `chat_list_code_checkpoints`,
+- Registered MCP code/checkpoint/lifecycle tools: `list_code_versions`,
+  `promote_run_to_pr`, `chat_list_code_checkpoints`,
   `restore_session_checkpoint`, `promote_session_checkpoint_to_pr`,
-  `rewind_session_context`, and `stop_workflow_execution`.
+  `rewind_session_context`, `resume_interactive_session`, and
+  `stop_workflow_execution`.
 - Restore only durable checkpoints (`remoteStatus: pushed`). `fileCount` is
-  the delta from the parent. A snapshot with zero changes can retain earlier
-  edits. `restore_session_checkpoint` resets the target workspace to that
-  commit. `rewind_session_context` rewinds the conversation.
-- Generic dynamic-script resume-after-edit, per-tool execution checkpoints, and
-  terminal checkpoint continuations are UI/API surfaces (not MCP tools). Resume
-  starts a NEW run from a terminal source, replaying unchanged calls from the
-  done-call journal and re-dispatching only changed calls. A recovery workspace
-  is a detached tree that may lack `.git` (`.wfb-diff-git` is excluded) and is
-  never an active DevelopmentRun — use `development_run_handoff` /
-  `development_run_fork` inside previews.
-- `promote_run_to_pr` opens a real GitHub PR (or pushes a branch) for a run's
-  unpromoted code version (pass `artifactId` when ambiguous); chat sessions use
-  `promote_session_checkpoint_to_pr`, and DevelopmentRuns use
-  `development_run_submit`. Checkpoint reads need `workflow:read`; mutating
-  restore/promote/stop operations need `workflow:execute`.
+  the delta from parent (zero changes can still retain earlier edits);
+  `restore_session_checkpoint` resets workspace to that commit while
+  `rewind_session_context` rewinds conversation history.
+- Dynamic-script resume-after-edit, per-tool execution checkpoints, and
+  terminal checkpoint continuations remain UI/API surfaces (not MCP tools):
+  workflow resume starts a NEW run replaying unchanged done-call journal
+  entries. Recovery workspaces are detached trees (not active DevelopmentRuns;
+  use `development_run_handoff` / `development_run_fork` in previews).
+- `promote_run_to_pr` opens a GitHub PR/branch for unpromoted run code versions;
+  chat uses `promote_session_checkpoint_to_pr` and DevelopmentRuns use
+  `development_run_submit` (`workflow:read` for reads; `workflow:execute` for
+  mutations).
 
 ## Verification
 

@@ -111,8 +111,9 @@ builds/reuses a Golden Repo Tag named `<repoSlug>-deps-<lock12>-<img12>`:
   `cpuMillicores`, or `memoryMiB` overrides).
 - Session provisioning resolves the matching Ready Golden Repo Tag and spawns
   via CoW `CreateActor(source_tag)`, cutting workspace boot to **`~8.65s`**
-  followed by an incremental `git fetch` that preserves warm `node_modules` and
-  `.svelte-kit` caches.
+  followed by an incremental `--single-branch` `git fetch` that preserves warm
+  `node_modules` and `.svelte-kit` caches (converged with preview
+  `workflow-builder-dev` via cold-seed Vite deferral, `wfb#6436`/`#6437`).
 
 ## Native Checkpointing, Snapshot Sizing, and GC
 

@@ -303,9 +303,34 @@ and resource before acting. Choose the command that owns the work.
 | --- | --- | --- |
 | End the current turn and keep the session | `interrupt_interactive_session` | Read `get_interactive_session` for an idle or terminal state. |
 | End an independent interactive session | `stop_interactive_session` with `sessionId` only | Use `get_interactive_session_stop_status`. This retains durable history. |
+| Reopen an ended interactive session in place | `resume_interactive_session` (`sessionId`, optional `message`, `restoreWorkspace`) or `POST /api/v1/sessions/[id]/resume` | Read `get_interactive_session` for `session.resumed` and a new monotonic `daprInstanceId`; requires unattached workspace API key (`workflow:execute`). |
 | Stop an independent workflow and its children | `stop_workflow_execution` with `executionId` and the intended mode | Poll `get_execution_status`. Check `terminalOutcome` separately for the verdict. |
 | Cancel a builder with an active DevelopmentRun | `development_run_cancel` with `runId` | Use `development_run_get` and inspect source, evidence and receiver cleanup. |
 | Cancel an evaluation campaign | `cancel_evaluation_campaign` with `campaignId` | Inspect `get_evaluation_campaign` for a terminal outcome and child cleanup. |
+
+### First-Class In-Place User Session Resume (`wfb#6438`, `#6439`, `#6441`)
+
+- **Eligibility & atomic CAS reopen (`src/lib/domain/session-resume.ts`, `src/lib/server/application/session-resume.ts`):**
+  9 fail-closed guards admit only non-archived, non-coordinator-owned,
+  non-teammate, non-development-terminal, non-workspace-orchestrator ended
+  (`terminated`/`failed`) sessions (including synthetic `team-run` Chat Team
+  leads). `reopenSessionForUserResume` atomically clears stop/completion/lease
+  fields, stamps pre-resume `user.*` events with `processed_at = NOW()` (so
+  resuming with no initial message enters `idle` without replaying prior
+  prompts), reactivates `teams`/`team_members` + the synthetic `team-run`
+  `workflow_executions` row (with `rollbackFailedTeamLeadResume` on spawn
+  failure), and appends durable `session.resumed`.
+- **5-runtime `resumeTranscriptSeed` v1 fallback:** when native runtime state
+  (`DaprSessionStore` / `MastraCheckpoint` / `agent_py_state`) is absent or
+  expired, each runtime hydrates bounded prior turns plus an explicit workspace
+  notice when `workspaceRestored: false` (`role: 'user'` in `dapr-mastra`;
+  `is_initial_resumed_turn_scope` matches both `t0:r0` and empty-initial-prompt
+  `t1:r0` in `services/shared/executor_host/`).
+- **UI SSE cache invalidation:** `invalidateSessionStream()` in
+  `src/lib/stores/session-stream.svelte.ts` evicts terminal cached SSE stores
+  before reconnect (and `dispose()` immediately evicts terminal entries instead
+  of holding them for `KEEP_ALIVE_MS`). Legacy `cli-agent-py` / `autoResume` /
+  `resumeFromSessionId` paths are deleted.
 
 - A workflow stop defaults to `terminate`. `interrupt` asks for a cooperative
   pause. `purge` also requests removal of runtime history. `reset` can remove
