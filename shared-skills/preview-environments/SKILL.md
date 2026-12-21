@@ -99,16 +99,16 @@ observer failure is never permission to reclaim. Preview vClusters are not an
 evaluation lane: canonical evaluation campaigns execute on physical dev under
 `benchmark-eval` (use `evaluations`).
 
-### Source-baseline clamp
+### Source-baseline clamp & Golden Tag convergence
 
-Hot-reload receivers seed from the pinned `workflow-builder-dev` image's BAKED
-source, so default launches clamp `sourceRevision` to
-`WORKFLOW_BUILDER_DEV_IMAGE_SOURCE_REVISION` (in image-pins ConfigMap and
-broker). Non-RefSeed `sourceRef`/`sourceRevision` values resolving elsewhere
-refuse with `source-baseline-mismatch` (SEA backstop
-`dev-image-source-revision-mismatch`). Treat that refusal as correct: unmodified
-files missing from the baked image cause route 500s. Rebuild and repin
-`workflow-builder-dev` (or use RefSeed below) instead of relaunching.
+Hot-reload receivers seed from `workflow-builder-dev`'s baked source (converged
+with Agent Substrate Golden Repo-Service Tags + cold-seed Vite deferral /
+`--single-branch` clones, `wfb#6436`/`#6437`, so `workflow-builder-dev` only
+rebuilds on dependency/toolchain edits). Default launches clamp `sourceRevision`
+to `WORKFLOW_BUILDER_DEV_IMAGE_SOURCE_REVISION` (in image-pins ConfigMap and
+broker); non-RefSeed mismatches refuse with `source-baseline-mismatch` (SEA
+backstop `dev-image-source-revision-mismatch`). Treat that refusal as correct:
+rebuild/repin `workflow-builder-dev` or use RefSeed below instead of relaunching.
 
 ### Unified RefSeed (PR & Branch Previews) and the Warm Pool
 

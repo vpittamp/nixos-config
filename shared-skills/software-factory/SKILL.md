@@ -221,6 +221,16 @@ Current delivery, CI, and archive timings:
   `v2`/`v3` caches, and `pytest-xdist -n 4` on `orchestrator-tests` +
   `dapr-agent-py` (`#5433`, `#5437`).
 
+Direct PRs and pre-push CI:
+
+- Direct PRs default to `directPrAutonomy.optedIn: false` — autonomous CI,
+  conflict, and review rework requires opting in via the `factory:autofix` label
+  or `set_factory_pr_autofix` (`mode: "enable"`).
+- Before pushing edits to shared exported registries or tool lists in
+  `workflow-builder`, run `pnpm gates` (which runs `vitest related` across
+  transitive importing tests) so downstream suites do not fail CI shards after
+  review passes.
+
 ## Recovery and terminal cleanup
 
 `repair_factory_item` is attempt-scoped: retry a failed latest attempt, reconcile
@@ -233,6 +243,15 @@ block-gated cards and withdraws open human gates (`D1008`, `#5368`).
 Do not force board or execution rows terminal, reset history or blanket retry
 semantic refusals. Budgets are ceilings for specific work, not instructions to
 repeat a failed prefix; inspect the effective limits before tuning them.
+
+Direct-PR landing stalls:
+
+- When a direct PR stalls in `landing` with a `ci-stall` `code-failure`, inspect
+  `get_factory_item`'s `owner`, `findings[].remedy.action` (`get_ci_job_logs` /
+  `get_pr_ci_checks` / `set_factory_pr_autofix`), and `directPrAutonomy` before
+  assuming a merge-queue jam; drill into failing checks with `get_pr_ci_checks`
+  and `get_ci_job_logs`, then either push a fix or opt into `factory:autofix`
+  via `set_factory_pr_autofix` (`mode: "enable"`).
 
 An active DevelopmentRun owns its builder session. Cancel the parent through
 `development_run_cancel`; stopping one session is not canceling the workflow.
