@@ -12,7 +12,7 @@
 - `claude-executor-py` (replaces `claude-code-cli`): runs on standing Tier A
   `claude-executor-harness` (`2/2` HA + PDB on dev) for shell-free turns or
   with a gVisor Agent Substrate Actor Hand (`shared-harness-substrate`, e.g.,
-  Opus 5.5 reviews), Tier B `team`/`execution` pods, or dedicated per-session
+  Opus 5.6 reviews), Tier B `team`/`execution` pods, or dedicated per-session
   `claude-executor-py-sandbox` pods.
 - `codex-executor-py` (replaces `codex-cli`; default builder for SDLC
   DevelopmentRuns post-M12 `#5630`): Tier A `codex-executor-harness`, Tier B

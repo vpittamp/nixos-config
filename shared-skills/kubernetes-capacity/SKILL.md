@@ -205,7 +205,7 @@ for the live set:
     `codex-executor-harness`, `google-executor-harness`, 16 MiB gRPC limits
     `stacks#19205`): 0-Sandbox dispatch for shell-free sessions (`runtimeIsolation:
     "auto"`, `wfb#5612`) AND `shared-harness-substrate` sessions paired with a
-    gVisor Agent Substrate Actor Hand (e.g., Opus 5.5 reviews); zero per-session
+    gVisor Agent Substrate Actor Hand (e.g., Opus 5.6 reviews); zero per-session
     Kueue Sandbox pod is created.
   - **Tier B team/execution pod sharing** (`podSharing: "team"` / `"execution"`):
     co-locates same-runtime teammates onto one Kueue-admitted `*-executor-py-sandbox`

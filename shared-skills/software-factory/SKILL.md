@@ -141,7 +141,7 @@ both the accepted source and the exact commit before reading review status.
 Use `development_run_get` with `waitFor: "settled"` for terminal cleanup.
 Factory-owned recovery stays with `repair_factory_item`.
 
-Independent reviews (including Opus 5.5 reviews) run natively on standing Tier A
+Independent reviews (including Opus 5.6 reviews) run natively on standing Tier A
 **`claude-executor-harness` (`2/2` HA + PDB)** paired with **Agent Substrate
 `v1.1.0` gVisor Actor Hands** (`shared-harness-substrate`, `#6222`/`#6239`)
 using **Golden Repo Tag CoW boot (`~8.65s`)** + incremental `git fetch`
