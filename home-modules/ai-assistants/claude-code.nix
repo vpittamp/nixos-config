@@ -278,9 +278,9 @@ lib.mkIf enableClaudeCode {
         ''}";
       };
 
-      # Default to Claude Opus 5.5 with high effort.
+      # Default to Claude Opus 5.6 with high effort.
       # Access is server-gated by plan entitlement; Claude Code falls back if unavailable.
-      model = "claude-opus-5-5";
+      model = "claude-opus-5-6";
       effortLevel = "high";
       theme = "dark";
       # Terminal UI renderer: "fullscreen" uses the flicker-free alt-screen

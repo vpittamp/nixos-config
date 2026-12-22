@@ -23,7 +23,7 @@ use the three CNCF Apache-2.0 Dapr durable executor runtimes
 explicit Python work also uses `dapr-agent-harness`. Hands run on **Agent
 Substrate `v1.1.0`** gVisor actor microVMs (`ate-system` `WorkerPool/gvisor-dev`
 `5/5`, reached over SPIFFE mTLS via `atenet-router:443`) for `dapr-mastra`,
-`dapr-agent-py`, and `shared-harness-substrate` executor runs (such as Opus 5.5
+`dapr-agent-py`, and `shared-harness-substrate` executor runs (such as Opus 5.6
 reviews on `claude-executor-harness` `2/2` HA), or pod-local workspaces
 on dedicated executors. For writable DevelopmentRuns, inspect the saved
 session to identify its workspace actor or dedicated executor. CUA and browser adapters that cannot separate their

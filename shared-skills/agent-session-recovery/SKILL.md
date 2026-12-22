@@ -148,7 +148,7 @@ shared `services/shared/executor_host/`):
   (`terminationReason="approval_round_limit"`).
 - **Tier A harnesses, Substrate Hands & Tier B team pods:** shell-free sessions
   under `runtimeIsolation: "auto"` and `shared-harness-substrate` sessions
-  (such as Opus 5.5 reviews paired with gVisor Agent Substrate Actor Hands,
+  (such as Opus 5.6 reviews paired with gVisor Agent Substrate Actor Hands,
   `#6239`) run on standing Tier A warm shared harnesses
   (`claude-executor-harness` `2/2` HA + PDB on dev, `codex-executor-harness`,
   `google-executor-harness`, 16 MiB gRPC limits `stacks#19205`, ephemeral
