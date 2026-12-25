@@ -66,10 +66,11 @@ example or write SQL. Separate switches authorize separate effects:
   write, `#5436`). `builderCooldownSeconds` (60–86400s, defaults to
   `reviewerCooldownSeconds`) bounds cooldown rotation, and only builder
   provider failures advance the builder list. Docs-lane builds honor
-  `modelSelection.builder` (`#5432`, `#5435`). Under Policy `v46`, dev runs
-  all-executors across all 8 SDLC stages plus direct PRs using
-  `anthropic/claude-sonnet-5-5` (and cross-provider executor pairings with zero
-  `dapr-mastra` or `claude-sonnet-4-6`) — inspect live via
+  `modelSelection.builder` (`#5432`, `#5435`). Dev runs cross-provider Dapr
+  durable executors across all 8 SDLC stages plus direct PRs (for example
+  `codex-executor-py` building paired with `claude-executor-py` or
+  `google-executor-py` / `googleai/gemini-4-neon` reviewing via portable
+  `StructuredOutput` wire schemas, `#6824`) — always inspect live routing via
   `get_software_factory` and `factory_model_selection_explain`.
 
 Check other resting items before changing workspace-wide policy. Honor existing
@@ -91,12 +92,22 @@ published role packages and effective agent configuration for the particular
 attempt. Do not switch an existing durable history by changing a default or
 treat a pod label as runtime identity.
 
-Check the building attempt's recorded lane. A `development-run` attempt owns
-a PreviewEnvironment and canonical DevelopmentRun. Eligible `sandbox-code`
-attempts can proceed without a preview. Respect the existing attempt's
-binding. For preview placement or GitHub delivery failures, use the
-`preview-environments` skill's DevelopmentRun contract and check the specific
-source operation before changing credentials or retrying a publication.
+Check the building attempt's recorded lane (`development-run`, `sandbox-code`,
+`sandbox`, or `documentation`). A `development-run` attempt owns a
+PreviewEnvironment and canonical DevelopmentRun (used when the plan requires a
+live preview check, browser proof, or pre-PR approval). Eligible
+`sandbox-code`, `sandbox`, and `documentation` attempts run directly in an Agent
+Substrate workspace without booting a PreviewEnvironment. When a light
+(`sandbox-code`) build saves a `freshRead` commit via `publish` before hitting
+its time limit, it hands that change over to the next build when `main` has not
+modified its files and the commit is readable (`#6774`). For `stacks` builds,
+the workspace selects and runs the workflows CI will require via
+`.github/scripts/required_ci.py` `expected_workflows()` and records any listed
+check that cannot run in-sandbox rather than blocking publication (`#6826`).
+Respect the existing attempt's binding. For preview placement or GitHub delivery
+failures, use the `preview-environments` skill's DevelopmentRun contract and
+check the specific source operation before changing credentials or retrying a
+publication.
 
 For an eligible live attempt, inspect its stored preview placement,
 `serviceReceivers` and verification receipts separately. A standalone
@@ -141,18 +152,25 @@ both the accepted source and the exact commit before reading review status.
 Use `development_run_get` with `waitFor: "settled"` for terminal cleanup.
 Factory-owned recovery stays with `repair_factory_item`.
 
-Independent reviews (including Opus 5.5 reviews) run natively on standing Tier A
-**`claude-executor-harness` (`2/2` HA + PDB)** paired with **Agent Substrate
-`v1.1.0` gVisor Actor Hands** (`shared-harness-substrate`, `#6222`/`#6239`)
-using **Golden Repo Tag CoW boot (`~8.65s`)** + incremental `git fetch`
-preserving `node_modules`/`.svelte-kit` (`#6234`/`#6236`). Dapr workflow review
+Independent reviews (including Claude Opus/Sonnet and Gemini Neon via portable
+`StructuredOutput` wire schemas, `#6824`) run natively on standing Tier A
+executor harnesses (**`claude-executor-harness` `2/2` HA + PDB**,
+**`google-executor-harness`**) paired with **Agent Substrate `v1.1.0` gVisor
+Actor Hands** (`shared-harness-substrate`, `#6222`/`#6239`) using **Golden Repo
+Tag CoW boot (`~8.65s`)** + incremental `git fetch` preserving
+`node_modules`/`.svelte-kit` (`#6234`/`#6236`). Dapr workflow review
 control inputs compact `reviewCoverageManifest` and `reviewHostDelivery`
-(`#6241`) to stay well within Dapr gRPC payload limits. Read the build's exact
-generation and readiness on the lifecycle authority before calling a pending
-attempt stalled. Capacity admission, preview boot, application sync,
-auth/exposure and execution progress are different waits. A successful launch
-request or Ready pod does not prove all of them. Follow the current owner reason
-and server refresh interval; do not launch another build while this one waits.
+(`#6241`) to stay well within Dapr gRPC payload limits. Browser capture runs
+non-blocking, boot lease waits cancel when the calling harness disconnects
+(`callerIsGone`), and triage/review sign-in infrastructure retries use 120/240s
+backoff (`#6827`); adopted-head checks clone fresh with read-only egress
+credentials and retain exact failure diagnostics in their receipt (`#6821`).
+Read the build's exact generation and readiness on the lifecycle authority
+before calling a pending attempt stalled. Capacity admission, preview boot,
+application sync, auth/exposure and execution progress are different waits. A
+successful launch request or Ready pod does not prove all of them. Follow the
+current owner reason and server refresh interval; do not launch another build
+while this one waits.
 
 During review completion, while review hand cleanup stamps, the card projects as
 `"Waiting: cleanup"` (`convergence-wait`, `#5636`) — not a failed run or human
@@ -214,9 +232,22 @@ Current delivery, CI, and archive timings:
   `#5389`/`#5398`). `run-archive` sweeps every **60s** with a **30s**
   telemetry grace (`#5377`). Regression assessment skips unreferenced optional
   original archives (`#5390`).
+- On factory-ordered bases, direct PRs whose files are untouched by base can
+  review before a base update when policy carries approvals, required checks
+  are not running/failed, and the regression decision stands; work-card landing
+  (not direct-PR autofix) gives unknown CI errors and 1–2 unowned `proof-tests`
+  failures one rerun before repair (`#6828`). Slow GitHub checkouts retry after
+  a minute across `workflow-builder` and `stacks` workflows (`#6825`,
+  `stacks#24125`).
+- `trace_sdlc_journey` reports a timed-out deployment-progress source as
+  `unobserved` (never `stalled` or `missed`); the workspace Audit page
+  (`listJournal({ includeCard: true })`) projects and renders `{repo}#{number}`
+  and current card title (`#6845`); Attention surfaces actionable waiting
+  sessions and suppresses stale `needs-approval` badges on ended sessions
+  (`#6863`).
 - CI triage classifies pre-pytest `uv` install timeouts as
   `uv-dependency-install-timeout` (strict positive allowlist, rerun cap 1,
-  `#5431`). `pr-checks.yml` runs 24 `unit-tests` shards, 2
+  `#5431`). `pr-checks.yml` runs `unit-tests` shards, 2
   `mastra-runtime-tests` shards, 4-vCPU `component-tests`, isolated `setup-uv`
   `v2`/`v3` caches, and `pytest-xdist -n 4` on `orchestrator-tests` +
   `dapr-agent-py` (`#5433`, `#5437`).
@@ -250,7 +281,8 @@ resource. Preserve evidence and archives. Standing shared harness Deployments �
 `dapr-mastra-harness`, `dapr-agent-harness`, and the Tier A warm shared executor
 harnesses (`claude-executor-harness` `2/2` HA, `codex-executor-harness`,
 `google-executor-harness`) — plus Hub/dev controllers and `ate-system`
-`WorkerPool/gvisor-dev` (`5/5`) are intentional services, not per-run cleanup
+`WorkerPool/gvisor-dev` (`spec.replicas` in `stacks`; `10/10` on `dev`) are
+intentional services, not per-run cleanup
 targets. Use `agent-substrate` for Substrate actor/tag cleanup,
 `preview-environments` for signed preview teardown, and `agent-session-recovery`
 for durable run forensics.

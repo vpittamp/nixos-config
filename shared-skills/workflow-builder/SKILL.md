@@ -21,10 +21,12 @@ interactive drafts and Chat configuration remains `dapr-mastra` (replicated
 use the three CNCF Apache-2.0 Dapr durable executor runtimes
 (`claude-executor-py`, `codex-executor-py`, `google-executor-py`, M12 `#5630`);
 explicit Python work also uses `dapr-agent-harness`. Hands run on **Agent
-Substrate `v1.1.0`** gVisor actor microVMs (`ate-system` `WorkerPool/gvisor-dev`
-`5/5`, reached over SPIFFE mTLS via `atenet-router:443`) for `dapr-mastra`,
-`dapr-agent-py`, and `shared-harness-substrate` executor runs (such as Opus 5.5
-reviews on `claude-executor-harness` `2/2` HA), or pod-local workspaces
+Substrate `v1.1.0`** gVisor actor microVMs (`ate-system` `WorkerPool/gvisor-dev`,
+`spec.replicas` in `stacks` — `10/10` on `dev` — reached over SPIFFE mTLS via
+`atenet-router:443`) for `dapr-mastra`, `dapr-agent-py`, and
+`shared-harness-substrate` executor runs (such as Claude and Gemini Neon
+reviews on `claude-executor-harness` `2/2` HA and `google-executor-harness`),
+or pod-local workspaces
 on dedicated executors. For writable DevelopmentRuns, inspect the saved
 session to identify its workspace actor or dedicated executor. CUA and browser adapters that cannot separate their
 loop from their tools are `per-session-pod` capability exceptions, never a
@@ -192,6 +194,12 @@ and fetch only the relevant segment. Clamped trace output is not the complete
 artifact. Do not raise transport/state ceilings indiscriminately or turn an
 old configured budget into a permanent recommendation. Preserve full scoped
 evidence through the existing archive contract without printing credentials.
+`list_chat_sessions` (`#6844`) filters chats before paging with a 4s DB timeout
+(`504 chat_search_timeout`, narrow by `agentId`/`statusGroup`); workflow saves
+enforce optimistic concurrency (`409 workflow_changed`, `#6862`), removed
+members lose active-session access immediately (`#6859`), concurrent member
+edits preserve at least one admin (`#6842`), and Attention shows actionable
+waiting sessions while clearing stale `needs-approval` on ended sessions (`#6863`).
 
 ## Context Strategy
 
@@ -463,35 +471,24 @@ and patch diffs are UI/API surfaces (`list_code_checkpoints`,
 
 ## Verification
 
-A workflow change is complete when:
-
-- Validation passes against the current script spec.
-- Save and read-back return the intended engine, source, and metadata in the
-  authenticated workspace.
-- A fresh execution reaches the expected terminal state.
-- Structured output/artifacts match their declared schemas.
-- Runtime, model, MCP/tool, and workspace identity are evidenced from resolved
-  state and events.
-- Stop or cleanup behavior is verified when the change touches lifecycle code.
-- Terminal preview runs have a complete or explicit lost durable evidence
-  receipt before teardown is treated as finished.
-- The result appears correctly in the product surface.
+A workflow change is complete when validation passes against the current script
+spec; save/read-back returns the intended engine, source, and metadata in the
+authenticated workspace; a fresh execution reaches the expected terminal state
+with schema-valid structured output/artifacts; runtime, model, MCP/tool, and
+workspace identity are evidenced from resolved state/events; stop/cleanup and
+terminal preview durable evidence receipts are verified; and the product surface
+reflects the result.
 
 ## Safety Rules
 
-- Never write workflow definitions or lifecycle state directly to Postgres.
-- Never direct-patch action routing, runtime registry, Dapr Components, or MCP
+- Never write workflow definitions or lifecycle state directly to Postgres, or
+  direct-patch action routing, runtime registry, Dapr Components, or MCP
   services on the cluster; deliver durable changes through source and GitOps.
-  A merged change reaches dev through the `main` merge queue, whose build reuses
-  the PR-head image instead of rebuilding it — see `gitops`.
-- Orchestrator rolls are safe mid fan-out: any replica resumes from durable
-  state alone and the in-band repoll lane recovers lost child completions.
-  Verify with `scripts/probes/orchestrator-roll-proof.sh` (saved workflow
-  `orchestrator-roll-proof`); a lost completion shows as `repolled > 0`.
-- Do not create per-agent or per-session actor state stores.
-- Do not expose workspace keys, session assertions, OAuth tokens, or decrypted
-  connection data.
-- Do not use a local dev server as proof for a dev-cluster rollout.
+- Orchestrator rolls are safe mid fan-out (`repolled > 0` proves recovery; see
+  `scripts/probes/orchestrator-roll-proof.sh`).
+- Do not create per-agent or per-session actor state stores, expose workspace
+  keys/assertions/OAuth tokens/decrypted connections, or use a local dev server
+  as proof for a dev-cluster rollout.
 
 ## Canonical Sources
 

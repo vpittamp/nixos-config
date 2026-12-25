@@ -96,8 +96,9 @@ Collect evidence for each layer before reporting recovery.
   when that workload belongs on the target.
 - On `dev`, **Agent Substrate `v1.1.0`** (`dev-agent-substrate-crds`,
   `dev-agent-substrate-podcert`, `dev-agent-substrate`) is healthy across
-  `ate-system` (`WorkerPool/gvisor-dev` `5/5`, `SandboxConfig/gvisor-default`
-  `v9`, `atenet-router`, `atenet-egress`, `atelet`) and
+  `ate-system` (`WorkerPool/gvisor-dev` warm workers per `spec.replicas` in
+  `stacks` — `10/10` on `dev` — `SandboxConfig/gvisor-default` `v9`,
+  `atenet-router`, `atenet-egress`, `atelet`) and
   `podcertificate-controller-system` (Talos feature gates `ClusterTrustBundle`,
   `ClusterTrustBundleProjection`, `PodCertificateRequest` and
   `siderolabs/gvisor` baked via `provision-spoke.sh`; one-time secrets/DB/MinIO

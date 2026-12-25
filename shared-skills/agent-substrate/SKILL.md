@@ -36,9 +36,10 @@ Reconciled declaratively by hub Source Hydrator -> GitOps Promoter -> `argocd-ag
 
 Key runtime parameters on `dev`:
 
-- **`WorkerPool/gvisor-dev`:** `5/5` warm gVisor workers (`ateworker-gvisor:v1.1.0`,
-  `nodeSelector: stacks.io/gvisor=true`), `2 CPU / 4Gi` requests, `6 CPU / 16Gi`
-  limits each (accounted in `dev` Kueue `platformBaseline: 28.9 CPU / 72Gi`).
+- **`WorkerPool/gvisor-dev`:** warm gVisor workers (`spec.replicas` in `stacks`;
+  `10/10` on `dev`, `ateworker-gvisor:v1.1.0`, `nodeSelector: stacks.io/gvisor=true`),
+  `2 CPU / 4Gi` requests, `6 CPU / 16Gi` limits each (accounted in `dev` Kueue
+  `platformBaseline: 38.9 CPU / 92Gi`).
 - **`SandboxConfig/gvisor-default`:** `v9` (`20261207.3`), mirrored and SHA-256
   verified at `s3://ate-assets/gvisor/20261207.3/x86_64/gvisor.tar.zstd`.
 - **`atenet-router`:** SPIFFE mTLS ingress allowlist for `workflow-builder`,
@@ -207,7 +208,8 @@ without flooding 2s `ListActors` polls. Start from `trace_get_digest` /
 
 ### `WorkerPool` Saturation Backoff (`RESOURCE_EXHAUSTED`, `wfb#6240`)
 
-When `WorkerPool/gvisor-dev` (`5/5` warm workers) is momentarily saturated,
+When `WorkerPool/gvisor-dev` (`spec.replicas` in `stacks`; `10/10` warm workers
+on `dev`) is momentarily saturated,
 `ate-api-server` returns gRPC status code `8` (`RESOURCE_EXHAUSTED`).
 `GrpcSubstrateControlClient` handles `CreateActor` and `ResumeActor` with bounded
 exponential backoff (`src/lib/domain/substrate-workerpool-backoff.ts`):
@@ -242,7 +244,7 @@ When you see `SubstrateWorkerPoolSaturationError`:
 
 - `PittampalliOrg/stacks`: `packages/components/addons/agent-substrate-dev/{CONTRACT.md,manifests/}`,
   `deployment/scripts/agent-substrate/{bootstrap-dev-secrets,bootstrap-dev-atespace}.sh`,
-  `packages/components/active-development/manifests/workflow-builder/manifests/CronJob-substrate-gc.yaml`
+  `packages/components/workloads/workflow-builder/manifests/CronJob-substrate-gc.yaml`
 - `PittampalliOrg/workflow-builder`: `src/lib/domain/substrate-{gc-reconciler,golden-seeder,workerpool-backoff,checkpoint,actor-lifecycle,credential-provider}.ts`,
   `src/lib/server/application/substrate-{gc-reconciler,golden-seeder,checkpoint-service}.ts`,
   `src/routes/api/internal/substrate/{gc,golden-tags}/+server.ts`
