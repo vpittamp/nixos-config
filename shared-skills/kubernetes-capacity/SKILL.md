@@ -93,13 +93,14 @@ physical-headroom evidence before provisioning.
 `VCLUSTER_PREVIEW_MAX=0` means awake preview concurrency is delegated to exact
 plans and capacity signals. The separate total-object cap remains lifecycle
 protection. Do not reintroduce a fixed count gate or raise one ceiling while
-ignoring the others. On the current `preview-environments` `64Gi` ClusterQueue
-(`30 CPU / 64Gi / 180Gi / 280 pods`), practical memory fit differs sharply by
-service selection: roughly **6 steady + 1 launching** single-receiver factory
-previews fit nominally without cohort borrowing, versus **at most 2** full
-multi-receiver `app-live` previews (~22.8–27.9 GiB each). Always compute fit
-from the exact compiled Workload requests rather than assuming a uniform
-per-preview size.
+ignoring the others. On the current `preview-environments` `52Gi` ClusterQueue
+(`30 CPU / 52Gi / 180Gi / 280 pods`), practical memory fit differs sharply by
+service selection: roughly **4 steady + 1 launching** (`45Gi`) single-receiver
+factory previews fit nominally without cohort borrowing (or **5 steady + 1
+launching** at `53.25Gi`, borrowing `1.25Gi` of idle batch quota), versus **at
+most 2** full multi-receiver `app-live` previews (~22.8–27.9 GiB each). Always
+compute fit from the exact compiled Workload requests rather than assuming a
+uniform per-preview size.
 
 For a refusal, report:
 
@@ -116,15 +117,17 @@ For a refusal, report:
 A warm pool of ready-to-adopt previews exists, so reusable preview capacity is
 real. Treat its members as ordinary previews that happen to be platform-owned.
 
-- Members are factory-shaped single-receiver ephemeral **public**
-  PreviewEnvironments owned by `automation/preview-warm-pool`
-  (`PREVIEW_WARM_POOL_SIZE=1`, `ephemeral`, `public`, `adopt=workflow-builder`,
-  `TTL=24h`, `replaceBeforeExpiry=17h`), at the current baked baseline and
-  catalog digest. Because a warm member is public, it consumes **1 public
-  origin** as well as the same CPU, memory, and lifecycle slots as any other
-  single-receiver preview; origin-demand yield is gated on an awake Ready CR
-  holding a live `publicOrigin`, so a public warm member yields to real public
-  demand rather than blocking it.
+- Members (when `PREVIEW_WARM_POOL_SIZE > 0`) are factory-shaped single-receiver
+  ephemeral **public** PreviewEnvironments owned by `automation/preview-warm-pool`
+  (`ephemeral`, `public`, `adopt=workflow-builder`, `TTL=24h`,
+  `replaceBeforeExpiry=17h`), at the current baked baseline and catalog digest.
+  On `dev`, `Deployment-preview-control-broker.yaml` currently sets
+  `PREVIEW_WARM_POOL_SIZE=0` so new preview launches cold-start while freeing
+  standby quota. Because an enabled warm member is public, it consumes **1
+  public origin** as well as the same CPU, memory, and lifecycle slots as any
+  other single-receiver preview; origin-demand yield is gated on an awake Ready
+  CR holding a live `publicOrigin`, so a public warm member yields to real
+  public demand rather than blocking it.
 - Replenishment launches through the ordinary admitted path. A member counts
   against the `preview-environments` Kueue queue exactly like a user's preview,
   and the full exact-shape Kueue and observer admission still runs inside the
@@ -139,9 +142,9 @@ real. Treat its members as ordinary previews that happen to be platform-owned.
   the user, which removes the member from pool capacity and triggers a
   replacement. The steady state to expect is one warm member plus whatever
   previews users actually hold — not one preview total.
-- Default size is one (`PREVIEW_WARM_POOL_SIZE`). Sizing, TTL, headroom
-  reserve, and launch cooldown are delivered as `PREVIEW_WARM_POOL_*` env on
-  the preview-control broker; read the live values rather than assuming.
+- `PREVIEW_WARM_POOL_SIZE` (currently `0` on `dev`), TTL, headroom reserve, and
+  launch cooldown are delivered as `PREVIEW_WARM_POOL_*` env on the
+  preview-control broker; read the live values rather than assuming.
 - Stale-baseline, near-TTL, and failed members are retired through the signed
   teardown contract, never reused. A pin roll makes every older member stale.
 
@@ -179,14 +182,16 @@ for the live set:
 - **`dev` Kueue profile accounting (post-OpenShell retirement):**
   - `ClusterQueue/interactive-workspace` is **RETIRED** (along with `openshell`
     and `openshell-agent-runtime`). Do not reference or recreate it.
-  - `WorkerPool/gvisor-dev` (`ate-system`) runs **`5/5`** warm gVisor workers
-    (`2 CPU / 4Gi` requests, `6 CPU / 16Gi` limits each) outside Kueue, and
-    `claude-executor-harness` runs **`2/2` HA** (+ PDB). Both are accounted in
-    `dev` **`platformBaseline: 28.9 CPU / 72Gi / 22Gi ephemeral / 281 pods`**,
-    yielding Kueue **`budget: 54.9 CPU / 89Gi / 1419Gi ephemeral / 799 pods`**
-    (against `allocatable: 91.8 CPU / 173Gi` minus `criticalReserve: 8 CPU / 12Gi`).
+  - `WorkerPool/gvisor-dev` (`ate-system`) runs warm gVisor workers
+    (`spec.replicas` in `stacks`; **`10/10`** on `dev`, `2 CPU / 4Gi` requests,
+    `6 CPU / 16Gi` limits each) outside Kueue, and `claude-executor-harness`
+    runs **`2/2` HA** (+ PDB). Both are accounted in `dev` **`platformBaseline:
+    38.9 CPU / 92Gi / 22Gi ephemeral / 284 pods`**, yielding Kueue **`budget:
+    44.9 CPU / 69Gi / 1419Gi ephemeral / 796 pods`** (`12Gi` `interactive-agent`
+    + `52Gi` `preview-environments` + `5Gi` flexible batch, against
+    `allocatable: 91.8 CPU / 173Gi` minus `criticalReserve: 8 CPU / 12Gi`).
   - `interactive-agent` fixed floor: `5 CPU / 12Gi / 60Gi / 12 pods` (never lent).
-  - **WorkerPool saturation (`RESOURCE_EXHAUSTED`, `wfb#6240`):** when all `5/5`
+  - **WorkerPool saturation (`RESOURCE_EXHAUSTED`, `wfb#6240`):** when all
     `WorkerPool/gvisor-dev` workers are saturated, `ate-api-server` returns gRPC
     code `8` (`RESOURCE_EXHAUSTED`). `GrpcSubstrateControlClient` backs off
     exponentially up to `SUBSTRATE_WORKERPOOL_BACKOFF_MAX_WAIT_MS` (`0..120_000`
@@ -205,7 +210,7 @@ for the live set:
     `codex-executor-harness`, `google-executor-harness`, 16 MiB gRPC limits
     `stacks#19205`): 0-Sandbox dispatch for shell-free sessions (`runtimeIsolation:
     "auto"`, `wfb#5612`) AND `shared-harness-substrate` sessions paired with a
-    gVisor Agent Substrate Actor Hand (e.g., Opus 5.5 reviews); zero per-session
+    gVisor Agent Substrate Actor Hand (e.g., Opus 5.5 or Gemini Neon reviews); zero per-session
     Kueue Sandbox pod is created.
   - **Tier B team/execution pod sharing** (`podSharing: "team"` / `"execution"`):
     co-locates same-runtime teammates onto one Kueue-admitted `*-executor-py-sandbox`

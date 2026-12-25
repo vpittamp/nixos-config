@@ -21,10 +21,12 @@ interactive drafts and Chat configuration remains `dapr-mastra` (replicated
 use the three CNCF Apache-2.0 Dapr durable executor runtimes
 (`claude-executor-py`, `codex-executor-py`, `google-executor-py`, M12 `#5630`);
 explicit Python work also uses `dapr-agent-harness`. Hands run on **Agent
-Substrate `v1.1.0`** gVisor actor microVMs (`ate-system` `WorkerPool/gvisor-dev`
-`5/5`, reached over SPIFFE mTLS via `atenet-router:443`) for `dapr-mastra`,
-`dapr-agent-py`, and `shared-harness-substrate` executor runs (such as Opus 5.5
-reviews on `claude-executor-harness` `2/2` HA), or pod-local workspaces
+Substrate `v1.1.0`** gVisor actor microVMs (`ate-system` `WorkerPool/gvisor-dev`,
+`spec.replicas` in `stacks` — `10/10` on `dev` — reached over SPIFFE mTLS via
+`atenet-router:443`) for `dapr-mastra`, `dapr-agent-py`, and
+`shared-harness-substrate` executor runs (such as Claude and Gemini Neon
+reviews on `claude-executor-harness` `2/2` HA and `google-executor-harness`),
+or pod-local workspaces
 on dedicated executors. For writable DevelopmentRuns, inspect the saved
 session to identify its workspace actor or dedicated executor. CUA and browser adapters that cannot separate their
 loop from their tools are `per-session-pod` capability exceptions, never a
@@ -192,6 +194,21 @@ and fetch only the relevant segment. Clamped trace output is not the complete
 artifact. Do not raise transport/state ceilings indiscriminately or turn an
 old configured budget into a permanent recommendation. Preserve full scoped
 evidence through the existing archive contract without printing credentials.
+
+Recent platform invariants worth keeping in mind:
+
+- `list_chat_sessions` (`#6844`) filters to the caller's chats before paging
+  and enforces a 4-second DB `statement_timeout`, returning `504`
+  (`chat_search_timeout`) with guidance to narrow by `agentId` or `statusGroup`
+  rather than leaking SQL or returning empty pages crowded out by non-chat runs.
+- Workflow editor saves (`#6862`) enforce optimistic concurrency (`409
+  workflow_changed`) with load/overwrite recovery; environment, agent, and
+  prompt saves preserve in-flight unsaved edits (`#6861`); Runs page polls do
+  not self-abort slow reads at 10s (`#6860`).
+- Removed workspace members lose access through running sessions immediately
+  (`#6859`); concurrent member demotion/removal cannot leave a workspace with
+  zero admins (`#6842`); Attention surfaces actionable waiting sessions and
+  suppresses stale `needs-approval` badges on ended sessions (`#6863`).
 
 ## Context Strategy
 

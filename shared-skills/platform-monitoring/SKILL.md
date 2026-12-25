@@ -99,11 +99,14 @@ queries (`query-delivery-phase-undispatched`, `query-delivery-phase-unsettled`,
 and `query-drasi-pipeline-canary`, `D854`). Incident detectors and alert lanes
 admitted on dev include those plus the CDC slot watchdog, the heartbeat
 watchdog, the Kueue admission-stalled lane, the Dapr resource warning lane, the
-ClickHouse telemetry stalled-reminder-storm lane, `D930` MinIO quota alerts,
-and `D288` P2 outer-loop forwarding. For runtime telemetry noise hygiene,
-`dapr-mastra` ships structured logs via OTLP `/v1/logs` and intentionally
-suppresses `traceparent` and per-delta OTEL spans on transient
-`agent.message_delta` notifications (`#5391`).
+ClickHouse telemetry stalled-reminder-storm lane, `D930` MinIO quota alerts
+(`storage_quota_alarm.py` classifies `http.client.HTTPException` cleanly as
+`Unreadable`, `stacks#24216`), and `D288` P2 outer-loop forwarding. For runtime
+telemetry noise hygiene, `dapr-mastra` ships structured logs via OTLP `/v1/logs`
+and intentionally suppresses `traceparent` and per-delta OTEL spans on transient
+`agent.message_delta` notifications (`#5391`), and the dev OTel collector
+`k8s_objects/events` pipeline skips `DELETED` as well as `BOOKMARK` records so
+expired Kubernetes Events are not re-ingested (`stacks#24246`).
 
 ## CDC Is The Fragile Part
 

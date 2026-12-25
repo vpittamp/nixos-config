@@ -233,13 +233,19 @@ enforcement**. The legacy admission epoch (`factory-build-epoch`,
 - **Agent Substrate `v1.1.0` & retired build targets.** `dev-agent-substrate-crds`
   (wave `-90`), `dev-agent-substrate-podcert` (wave `-80`), and
   `dev-agent-substrate` (wave `-70`) deliver Agent Substrate `v1.1.0`
-  (`WorkerPool/gvisor-dev` `5/5`, `SandboxConfig/gvisor-default` `v9`,
-  `atenet-router`, `atenet-egress` `wfb` `:50051`, `atelet` OTLP relay `#4364`).
+  (`WorkerPool/gvisor-dev` warm workers configured by `spec.replicas` — `10/10`
+  on `dev` — `SandboxConfig/gvisor-default` `v9`, `atenet-router`,
+  `atenet-egress` `wfb` `:50051`, `atelet` OTLP relay `#4364`).
   `CronJob/substrate-gc` (ns `workflow-builder`, sync wave `70`, every 15m,
   `curlimages/curl:8.10.1`, Bearer `INTERNAL_API_TOKEN`) drives
   `POST /api/internal/substrate/gc`. The legacy `openshell`,
   `openshell-agent-runtime`, and `cli-agent-py-sandbox` builds/overlays are
   **RETIRED** (use `agent-substrate` for Substrate operations).
+- **CI checkout & rollout-only catalog hygiene.** Slow GitHub checkouts retry
+  after a minute across `stacks` workflows (`stacks#24125`). Dev
+  `argo-tracking-audit` (`packages/overlays/dev/argo-tracking-audit/` and
+  `apps/argo-tracking-audit.yaml`) is classified as rollout-only in
+  `manifest-candidate-surface.json` (`stacks#24174`).
 - **Canonical Kubernetes `resource.Quantity` (`D662`).** Always write exact
   binary/SI multiples in canonical form (e.g. `4Gi`, never `4096Mi`) so ArgoCD
   Server-Side Diff matches API-server normalized state instead of looping in
@@ -304,7 +310,7 @@ the older `Task-update-stacks-image` and standalone pointer workflow are retired
 | Deliver or recover durable execution evidence            | Inspect `docs/execution-evidence.md`, object-store config, archive reconciler env, ClickHouse evidence tables, release pins, and the live query surface          |
 | Roll the `dapr-mastra` or `dapr-agent-py-sandbox` pin    | `dapr-mastra` feeds `dapr-mastra-harness` (85 s graceful drain) separately from `dapr-agent-py-sandbox`, which feeds `dapr-agent-harness` and the BFF executor image; wait for `rollout status` on the affected harness, `workflow-orchestrator`, and `workflow-builder` before a live proof |
 | Roll the `*-executor-py-sandbox` pins                    | `{claude,codex,google}-executor-py-sandbox` feed both the Tier A warm shared executor harnesses (`claude-executor-harness` `2/2` HA + PDB on dev, `codex-executor-harness`, `google-executor-harness`, configured with 16 MiB gRPC message limits per `stacks#19205`) and the BFF `AGENT_RUNTIME_*_EXECUTOR_DEFAULT_IMAGE` per-session/team defaults; wait for `rollout status` on the affected `*-executor-harness`, `workflow-orchestrator`, and `workflow-builder` before a live proof |
-| Operate Agent Substrate `v1.1.0` hands, tags, or GC      | Use `agent-substrate` (`ate-system`, `WorkerPool/gvisor-dev` `5/5`, `CronJob/substrate-gc`) |
+| Operate Agent Substrate `v1.1.0` hands, tags, or GC      | Use `agent-substrate` (`ate-system`, `WorkerPool/gvisor-dev`, `CronJob/substrate-gc`) |
 | Deliver a Kiota generated action                         | Use `generated-actions` for package authoring and promotion; then prove the reviewed Workflow Builder package, seed hook, `kiota-mcp` / `generated-action-runtime` image pins, hydration/promotion, live catalog row, and one credential-reference execution |
 | Triage a run start refused `409 instance_conflict_live`  | Compare the owning service’s instance and child states with the terminal row. Preserve replay history and confirm closure through the owning control before reusing an ID. See `agent-session-recovery`. |
 | Diagnose Tailscale exposure                              | Read the owning Ingress/LoadBalancer/ProxyGroup manifests, `docs/tailscale-naming.md`, and `policy.hujson`; identify device versus service-host ownership first |
