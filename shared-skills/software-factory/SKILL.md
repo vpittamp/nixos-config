@@ -92,19 +92,22 @@ published role packages and effective agent configuration for the particular
 attempt. Do not switch an existing durable history by changing a default or
 treat a pod label as runtime identity.
 
-Check the building attempt's recorded lane. A `development-run` attempt owns
-a PreviewEnvironment and canonical DevelopmentRun (used when the plan requires
-a live preview check, browser proof, or pre-PR human approval). Eligible
-`sandbox-code` and `documentation` attempts run directly in an Agent Substrate
-workspace without booting a PreviewEnvironment. When a build hits its time
-limit, it hands its finished or partial change over to the next build instead
-of discarding it (`#6774`). For `stacks` builds, the workspace selects and runs
-the workflows CI will require via `.github/scripts/required_ci.py`
-`expected_workflows()` and records any listed check that cannot run in-sandbox
-rather than blocking publication (`#6826`). Respect the existing attempt's
-binding. For preview placement or GitHub delivery failures, use the
-`preview-environments` skill's DevelopmentRun contract and check the specific
-source operation before changing credentials or retrying a publication.
+Check the building attempt's recorded lane (`development-run`, `sandbox-code`,
+`sandbox`, or `documentation`). A `development-run` attempt owns a
+PreviewEnvironment and canonical DevelopmentRun (used when the plan requires a
+live preview check, browser proof, or pre-PR approval). Eligible
+`sandbox-code`, `sandbox`, and `documentation` attempts run directly in an Agent
+Substrate workspace without booting a PreviewEnvironment. When a light
+(`sandbox-code`) build saves a `freshRead` commit via `publish` before hitting
+its time limit, it hands that change over to the next build when `main` has not
+modified its files and the commit is readable (`#6774`). For `stacks` builds,
+the workspace selects and runs the workflows CI will require via
+`.github/scripts/required_ci.py` `expected_workflows()` and records any listed
+check that cannot run in-sandbox rather than blocking publication (`#6826`).
+Respect the existing attempt's binding. For preview placement or GitHub delivery
+failures, use the `preview-environments` skill's DevelopmentRun contract and
+check the specific source operation before changing credentials or retrying a
+publication.
 
 For an eligible live attempt, inspect its stored preview placement,
 `serviceReceivers` and verification receipts separately. A standalone
@@ -157,9 +160,10 @@ Actor Hands** (`shared-harness-substrate`, `#6222`/`#6239`) using **Golden Repo
 Tag CoW boot (`~8.65s`)** + incremental `git fetch` preserving
 `node_modules`/`.svelte-kit` (`#6234`/`#6236`). Dapr workflow review
 control inputs compact `reviewCoverageManifest` and `reviewHostDelivery`
-(`#6241`) to stay well within Dapr gRPC payload limits. Browser capture keeps
-the login lock short and runs non-blocking while lost Codex sign-ins retry
-after 120/240s (`#6827`); adopted-head checks clone fresh with read-only egress
+(`#6241`) to stay well within Dapr gRPC payload limits. Browser capture runs
+non-blocking, boot lease waits cancel when the calling harness disconnects
+(`callerIsGone`), and triage/review sign-in infrastructure retries use 120/240s
+backoff (`#6827`); adopted-head checks clone fresh with read-only egress
 credentials and retain exact failure diagnostics in their receipt (`#6821`).
 Read the build's exact generation and readiness on the lifecycle authority
 before calling a pending attempt stalled. Capacity admission, preview boot,
@@ -228,17 +232,19 @@ Current delivery, CI, and archive timings:
   `#5389`/`#5398`). `run-archive` sweeps every **60s** with a **30s**
   telemetry grace (`#5377`). Regression assessment skips unreferenced optional
   original archives (`#5390`).
-- Direct PRs with untouched files review immediately without waiting behind a
-  `landing:turn` lease; unknown CI errors receive one rerun before repair
-  (excluding checkout, `Setup uv`, cancelled, unread-log, acceptance-judge, and
-  signal-ended crashes), and unowned `proof-tests` browser tests receive one
-  rerun before repair (`#6828`). Slow GitHub checkouts retry after a minute
-  across `workflow-builder` and `stacks` workflows (`#6825`, `stacks#24125`).
+- On factory-ordered bases, direct PRs whose files are untouched by base can
+  review before a base update when policy carries approvals, required checks
+  are not running/failed, and the regression decision stands; work-card landing
+  (not direct-PR autofix) gives unknown CI errors and 1–2 unowned `proof-tests`
+  failures one rerun before repair (`#6828`). Slow GitHub checkouts retry after
+  a minute across `workflow-builder` and `stacks` workflows (`#6825`,
+  `stacks#24125`).
 - `trace_sdlc_journey` reports a timed-out deployment-progress source as
-  `unobserved` (never `stalled` or `missed`); card audit entries project and
-  render `{repo}#{number}` and current card title (`#6845`); Attention surfaces
-  actionable waiting sessions and suppresses stale `needs-approval` badges on
-  ended sessions (`#6863`).
+  `unobserved` (never `stalled` or `missed`); the workspace Audit page
+  (`listJournal({ includeCard: true })`) projects and renders `{repo}#{number}`
+  and current card title (`#6845`); Attention surfaces actionable waiting
+  sessions and suppresses stale `needs-approval` badges on ended sessions
+  (`#6863`).
 - CI triage classifies pre-pytest `uv` install timeouts as
   `uv-dependency-install-timeout` (strict positive allowlist, rerun cap 1,
   `#5431`). `pr-checks.yml` runs `unit-tests` shards, 2
