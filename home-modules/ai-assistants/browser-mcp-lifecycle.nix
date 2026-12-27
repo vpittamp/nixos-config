@@ -51,7 +51,7 @@ let
         "kimi-code",
     }
     MANAGED_BROWSER_SERVICE = "${managedBrowserServiceName}"
-    MANAGED_BROWSERS = ${builtins.toJSON managedBrowsers}
+    MANAGED_BROWSERS = json.loads(${builtins.toJSON (builtins.toJSON managedBrowsers)})
     REAPER_TIMER = "${reaperTimerName}"
     HOST = "${shared.chromeDevtoolsBrowserHost}"
     PORT = ${toString shared.chromeDevtoolsBrowserPort}
@@ -528,6 +528,7 @@ in
         After = [ "sway-session.target" ];
         BindsTo = [ "sway-session.target" ];
         PartOf = [ "sway-session.target" ];
+        X-RestartIfChanged = false;
       };
 
       Service = {
