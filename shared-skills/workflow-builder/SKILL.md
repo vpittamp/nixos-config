@@ -1,6 +1,6 @@
 ---
 name: workflow-builder
-description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, AI Author, Ask the trace, action catalog, credential stores, API credentials, MCP Studio, ToolHive, personal and workspace accounts, explicit MCP connection IDs, Chat tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
+description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, AI Author, Ask the trace, action catalog, credential stores, API credentials, MCP Studio, native MCP connections, Chat Projects, personal and workspace accounts, explicit MCP connection IDs, Chat tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
 ---
 
 # Workflow Builder
@@ -53,6 +53,9 @@ Verify HEAD and origin/main separately after fetching; an old main checkout
 may not have moved. Use a clean worktree for edits. Resolve details from current docs, types, tests,
 runtime registry, and live target instead of hard-coding a remembered model,
 runtime, action slug, or user/project ID.
+
+For Chat Projects, read [Coordinate project threads](references/chat-projects.md)
+before assigning work, changing a lead or checking worker results.
 
 ## Agent MCP connections
 
