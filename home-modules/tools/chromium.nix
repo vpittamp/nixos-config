@@ -1030,7 +1030,7 @@ let
   ensureChromeLocalStateScript = pkgs.writeShellScript "ensure-chrome-local-state" ''
     set -eu
     EXPERIMENTS_JSON='${builtins.toJSON chromeFlags.labsExperiments}'
-    for state_file in "$HOME/.config/google-chrome/Local State" "$HOME/.config/google-chrome-beta/Local State" "$HOME/.local/share/google-chrome-private/Local State" "${sharedBrowserMcp.chromeDevtoolsProfileDir}/Local State"; do
+    for state_file in "$HOME/.config/google-chrome/Local State" "$HOME/.config/google-chrome-beta/Local State" "$HOME/.local/share/google-chrome-private/Local State" "${sharedBrowserMcp.chromeDevtoolsProfileDir}/Local State" "${sharedBrowserMcp.chromeBetaWebmcpProfileDir}/Local State"; do
       state_dir="$(${pkgs.coreutils}/bin/dirname "$state_file")"
       if [ -d "$state_dir" ] && [ ! -L "$state_dir/SingletonLock" ]; then
         if [ -f "$state_file" ]; then
@@ -1210,6 +1210,52 @@ let
     exec "''${cmd[@]}"
   '');
 
+  # Headed launcher for the dedicated persistent Chrome Beta WebMCP profile
+  # (127.0.0.1:39223). Temporarily stops the background headless service while
+  # open so the profile lock is released cleanly, keeps CDP listening on :39223
+  # with --password-store=basic so cookies stay readable in headless mode, and
+  # resumes the background service on exit.
+  chromeBetaWebmcpWrapper = lib.hiPrio (pkgs.writeShellScriptBin "google-chrome-beta-webmcp" ''
+    set -euo pipefail
+
+    profile_dir=${lib.escapeShellArg sharedBrowserMcp.chromeBetaWebmcpProfileDir}
+    service_name="mcp-chrome-beta-webmcp-browser.service"
+    resume_service=0
+
+    mkdir -p "$profile_dir"
+    chmod 700 "$profile_dir"
+
+    if systemctl --user is-active --quiet "$service_name" 2>/dev/null; then
+      resume_service=1
+      systemctl --user stop "$service_name"
+    fi
+
+    cleanup() {
+      if [ "$resume_service" -eq 1 ]; then
+        systemctl --user start "$service_name" >/dev/null 2>&1 || true
+      fi
+    }
+    trap cleanup EXIT INT TERM
+
+    if ! [ -L "$profile_dir/SingletonLock" ]; then
+      ${ensureChromeLocalStateScript} || true
+    fi
+
+    cmd=(
+      ${pkgs.google-chrome-beta}/bin/google-chrome-beta
+      ${lib.concatStringsSep "\n      " (map (arg: lib.escapeShellArg arg) ryzenCaptureSafeChromeArgs)}
+      ${lib.concatStringsSep "\n      " (map (arg: lib.escapeShellArg arg) chromeFlags.chromeArgs)}
+      --remote-debugging-address=${sharedBrowserMcp.chromeBetaWebmcpBrowserHost}
+      --remote-debugging-port=${toString sharedBrowserMcp.chromeBetaWebmcpBrowserPort}
+      --user-data-dir="$profile_dir"
+      --no-first-run
+      --password-store=basic
+      --class=Google-chrome-beta-webmcp
+      "$@"
+    )
+    "''${cmd[@]}"
+  '');
+
   # Cluster CA certificate for *.cnoe.localtest.me
   # This is the CA certificate (with CA:TRUE) that signs the server certificates
   # Chrome requires separate NSS database configuration
@@ -1311,6 +1357,7 @@ in
       chromeBetaWrapper
       chromePrivateWrapper
       chromeCodexDevtoolsWrapper
+      chromeBetaWebmcpWrapper
       webmcpAgentExtension
       onePasswordChromeStatus
       chromeUrlList

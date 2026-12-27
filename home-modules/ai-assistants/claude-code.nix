@@ -534,7 +534,7 @@ lib.mkIf enableClaudeCode {
             NODE_ENV = "production";
           };
         };
-        # Attaches to the user's live signed-in Chrome Beta (chrome://inspect/#remote-debugging).
+        # Attaches to the dedicated persistent Chrome Beta WebMCP profile on 127.0.0.1:39223.
         chrome-beta-webmcp = {
           command = "${pkgs.nodejs}/bin/npx";
           args = sharedBrowserMcp.chromeBetaWebmcpMcpArgs;

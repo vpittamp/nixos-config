@@ -6,8 +6,30 @@ let
   enableBrowserMcpServices = shared.enableBrowserMcpServers;
 
   managedBrowserServiceName = "mcp-chrome-devtools-browser.service";
+  managedWebmcpBrowserServiceName = "mcp-chrome-beta-webmcp-browser.service";
   reaperServiceName = "mcp-browser-orphan-reaper.service";
   reaperTimerName = "mcp-browser-orphan-reaper.timer";
+
+  managedBrowsers = [
+    {
+      name = "chrome-devtools";
+      service = managedBrowserServiceName;
+      host = shared.chromeDevtoolsBrowserHost;
+      port = shared.chromeDevtoolsBrowserPort;
+      endpoint_url = shared.chromeDevtoolsBrowserUrl;
+      profile_dir = shared.chromeDevtoolsProfileDir;
+      allow_headed_override = true;
+    }
+    {
+      name = "chrome-beta-webmcp";
+      service = managedWebmcpBrowserServiceName;
+      host = shared.chromeBetaWebmcpBrowserHost;
+      port = shared.chromeBetaWebmcpBrowserPort;
+      endpoint_url = shared.chromeBetaWebmcpBrowserUrl;
+      profile_dir = shared.chromeBetaWebmcpProfileDir;
+      allow_headed_override = true;
+    }
+  ];
 
   mcpBrowserLifecycleScript = pkgs.writeText "mcp-browser-lifecycle.py" ''
     import json
@@ -18,8 +40,18 @@ let
     import sys
     import time
 
-    ASSISTANT_NAMES = {"claude", "codex", "codex-raw"}
+    ASSISTANT_NAMES = {
+        "claude",
+        ".claude-unwrapped",
+        "codex",
+        "codex-raw",
+        "antigravity",
+        "agy",
+        "kimi",
+        "kimi-code",
+    }
     MANAGED_BROWSER_SERVICE = "${managedBrowserServiceName}"
+    MANAGED_BROWSERS = ${builtins.toJSON managedBrowsers}
     REAPER_TIMER = "${reaperTimerName}"
     HOST = "${shared.chromeDevtoolsBrowserHost}"
     PORT = ${toString shared.chromeDevtoolsBrowserPort}
@@ -113,8 +145,86 @@ let
         return any(legacy_dir in cmdline for legacy_dir in LEGACY_PROFILE_DIRS)
 
 
-    def is_managed_browser(proc) -> bool:
-        return MANAGED_PROFILE_DIR in proc["cmdline"]
+    def detect_listener(processes, host=HOST, port=PORT, profile_dir=MANAGED_PROFILE_DIR, ss_lines=None):
+        if ss_lines is None:
+            try:
+                result = subprocess.run(
+                    ["ss", "-ltnpH"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                ss_lines = result.stdout.splitlines()
+            except FileNotFoundError:
+                ss_lines = []
+
+        listener_line = ""
+        for line in ss_lines:
+            if f"{host}:{port}" in line:
+                listener_line = line.strip()
+                break
+
+        pid = None
+        cmdline = ""
+        matches_expected_profile = False
+        if listener_line:
+            match = LISTENER_RE.search(listener_line)
+            if match:
+                pid = int(match.group(1))
+                proc = processes.get(pid)
+                if proc:
+                    cmdline = proc["cmdline"]
+                    matches_expected_profile = profile_dir in cmdline
+
+        return {
+            "line": listener_line,
+            "pid": pid,
+            "cmdline": cmdline,
+            "matches_expected_profile": matches_expected_profile,
+        }
+
+
+    def collect_managed_browser_states(processes):
+        try:
+            result = subprocess.run(
+                ["ss", "-ltnpH"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            ss_lines = result.stdout.splitlines()
+        except FileNotFoundError:
+            ss_lines = []
+
+        states = []
+        for entry in MANAGED_BROWSERS:
+            active = service_is_active(entry["service"])
+            listener = detect_listener(
+                processes,
+                host=entry["host"],
+                port=entry["port"],
+                profile_dir=entry["profile_dir"],
+                ss_lines=ss_lines,
+            )
+            states.append(
+                {
+                    **entry,
+                    "active": active,
+                    "listener": listener,
+                }
+            )
+        return states
+
+
+    def is_protected_managed_browser(proc, managed_states) -> bool:
+        cmdline = proc["cmdline"]
+        for state in managed_states:
+            if state["profile_dir"] in cmdline:
+                if state["active"]:
+                    return True
+                if state.get("allow_headed_override") and state["listener"]["matches_expected_profile"]:
+                    return True
+        return False
 
 
     def collect_candidates(
@@ -123,8 +233,10 @@ let
         include_live_ancestors: bool,
         include_managed_browser: bool,
         min_age_seconds: int,
+        managed_states=None,
     ):
-        managed_service_active = service_is_active(MANAGED_BROWSER_SERVICE)
+        if managed_states is None:
+            managed_states = collect_managed_browser_states(processes)
         stale = []
         for proc in processes.values():
             if not is_candidate_process(proc):
@@ -133,11 +245,7 @@ let
                 continue
             if not include_live_ancestors and has_assistant_ancestor(proc["pid"], processes):
                 continue
-            if (
-                not include_managed_browser
-                and managed_service_active
-                and is_managed_browser(proc)
-            ):
+            if not include_managed_browser and is_protected_managed_browser(proc, managed_states):
                 continue
             stale.append(
                 {
@@ -164,65 +272,36 @@ let
                 time.sleep(1)
 
 
-    def detect_listener(processes):
-        try:
-            result = subprocess.run(
-                ["ss", "-ltnpH"],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            lines = result.stdout.splitlines()
-        except FileNotFoundError:
-            lines = []
-
-        listener_line = ""
-        for line in lines:
-            if f"{HOST}:{PORT}" in line:
-                listener_line = line.strip()
-                break
-
-        pid = None
-        cmdline = ""
-        matches_expected_profile = False
-        if listener_line:
-            match = LISTENER_RE.search(listener_line)
-            if match:
-                pid = int(match.group(1))
-                proc = processes.get(pid)
-                if proc:
-                    cmdline = proc["cmdline"]
-                    matches_expected_profile = MANAGED_PROFILE_DIR in cmdline
-
-        return {
-            "line": listener_line,
-            "pid": pid,
-            "cmdline": cmdline,
-            "matches_expected_profile": matches_expected_profile,
-        }
-
-
     def health_payload():
         processes = list_processes()
+        managed_states = collect_managed_browser_states(processes)
         stale_candidates = collect_candidates(
             processes=processes,
             include_live_ancestors=False,
             include_managed_browser=False,
             min_age_seconds=MIN_STALE_AGE_SECONDS,
+            managed_states=managed_states,
         )
-        listener = detect_listener(processes)
-        browser_service_active = service_is_active(MANAGED_BROWSER_SERVICE)
+        primary = managed_states[0]
+        listener = primary["listener"]
+        browser_service_active = primary["active"]
         reaper_timer_active = service_is_active(REAPER_TIMER)
 
         issues = []
-        if not browser_service_active:
-            issues.append(f"{MANAGED_BROWSER_SERVICE} is not active")
         if not reaper_timer_active:
             issues.append(f"{REAPER_TIMER} is not active")
-        if listener["pid"] is None:
-            issues.append(f"no listener found on {ENDPOINT_URL}")
-        elif not listener["matches_expected_profile"]:
-            issues.append(f"{ENDPOINT_URL} is owned by an unexpected process")
+        for state in managed_states:
+            state_listener = state["listener"]
+            headed_override_healthy = (
+                state.get("allow_headed_override")
+                and state_listener["matches_expected_profile"]
+            )
+            if not state["active"] and not headed_override_healthy:
+                issues.append(f"{state['service']} is not active")
+            if state_listener["pid"] is None:
+                issues.append(f"no listener found on {state['endpoint_url']}")
+            elif not state_listener["matches_expected_profile"]:
+                issues.append(f"{state['endpoint_url']} is owned by an unexpected process")
         if stale_candidates:
             issues.append(f"{len(stale_candidates)} stale MCP/browser processes detected")
 
@@ -236,6 +315,18 @@ let
                 "profile_dir": MANAGED_PROFILE_DIR,
                 "port": PORT,
             },
+            "managed_browsers": [
+                {
+                    "name": state["name"],
+                    "service": state["service"],
+                    "active": state["active"],
+                    "endpoint_url": state["endpoint_url"],
+                    "profile_dir": state["profile_dir"],
+                    "port": state["port"],
+                    "listener": state["listener"],
+                }
+                for state in managed_states
+            ],
             "reaper_timer": {
                 "name": REAPER_TIMER,
                 "active": reaper_timer_active,
@@ -316,12 +407,36 @@ let
     )
     exec "''${cmd[@]}"
   '';
+
+  chromeBetaWebmcpBrowserLauncher = pkgs.writeShellScriptBin "mcp-chrome-beta-webmcp-browser" ''
+    set -euo pipefail
+
+    mkdir -p "${shared.chromeBetaWebmcpProfileDir}"
+    chmod 700 "${shared.chromeBetaWebmcpProfileDir}"
+
+    cmd=(
+      ${pkgs.google-chrome-beta}/bin/google-chrome-beta
+      --headless=new
+      ${lib.concatStringsSep "\n      " (map (arg: lib.escapeShellArg arg) chromeFlags.webmcpDevtoolsArgs)}
+      --remote-debugging-address=${shared.chromeBetaWebmcpBrowserHost}
+      --remote-debugging-port=${toString shared.chromeBetaWebmcpBrowserPort}
+      --user-data-dir="${shared.chromeBetaWebmcpProfileDir}"
+      --no-first-run
+      --disable-background-networking
+      --disable-component-update
+      --disable-features=MediaRouter,OptimizationHints,Translate
+      --password-store=basic
+      about:blank
+    )
+    exec "''${cmd[@]}"
+  '';
 in
 {
   config = lib.mkIf enableBrowserMcpServices {
     home.packages = [
       mcpBrowserLifecycle
       chromeDevtoolsBrowserLauncher
+      chromeBetaWebmcpBrowserLauncher
     ];
 
     home.activation.setupSharedBrowserMcpRuntimeDirs =
@@ -329,7 +444,8 @@ in
         set -euo pipefail
 
         for dir in \
-          "${shared.chromeDevtoolsProfileDir}"
+          "${shared.chromeDevtoolsProfileDir}" \
+          "${shared.chromeBetaWebmcpProfileDir}"
         do
           $DRY_RUN_CMD mkdir -p "$dir"
           $DRY_RUN_CMD chmod 700 "$dir"
@@ -347,6 +463,26 @@ in
       Service = {
         Type = "simple";
         ExecStart = "${chromeDevtoolsBrowserLauncher}/bin/mcp-chrome-devtools-browser";
+        Restart = "on-failure";
+        RestartSec = "5s";
+      };
+
+      Install = {
+        WantedBy = [ "sway-session.target" ];
+      };
+    };
+
+    systemd.user.services.mcp-chrome-beta-webmcp-browser = {
+      Unit = {
+        Description = "Managed Chrome Beta WebMCP browser for assistant MCP servers";
+        After = [ "sway-session.target" ];
+        BindsTo = [ "sway-session.target" ];
+        PartOf = [ "sway-session.target" ];
+      };
+
+      Service = {
+        Type = "simple";
+        ExecStart = "${chromeBetaWebmcpBrowserLauncher}/bin/mcp-chrome-beta-webmcp-browser";
         Restart = "on-failure";
         RestartSec = "5s";
       };
