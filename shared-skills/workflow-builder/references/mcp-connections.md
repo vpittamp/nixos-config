@@ -84,10 +84,19 @@ access for the execution's user.
   Compare the pinned version and execution trace. Preflight does not call
   the MCP provider.
 
+For a saved connection, compare its release name, version and digest with
+the current catalog. An enabled installation can still refer to an unavailable
+release. Inspect the tool receipt even on HTTP 200. If it reports
+`mcp_release_changed`, check the current binding and consumer scope before
+proposing a rebind. Do not silently move credentials to a different endpoint.
+A successful Studio read establishes the Studio path. To verify the agent
+path, check the session inventory and the result of an authorized read
+from that session with the same binding and grant.
+
 ## Keep credentials separate
 
 - Workflow MCP uses a workspace API key or a platform-authorized session.
-  ToolHive hosts external servers or proxies. The BFF issues execution
+  Remote HTTPS tools run through the native BFF proxy. The BFF issues execution
   capabilities under the selected binding. Never paste credentials, headers
   or arbitrary endpoints into an agent. Only the browser preset accepts its
   exact catalog URL on these authoring surfaces.
@@ -99,8 +108,8 @@ access for the execution's user.
   repository credential, email account or skill cannot grant MCP access.
 - Check `docs/mcp-platform.md`, `docs/mcp-agent-workflows.md`,
   `docs/mcp-setup-assistant.md` and `docs/effective-agent-config.md` in
-  Workflow Builder. For catalog publication, see the stacks
-  `packages/components/addons/toolhive-dev/CONTRACT.md` and use `gitops`.
+  Workflow Builder. Check the reviewed catalog in
+  `src/lib/server/application/adapters/native-mcp-catalog.ts`.
 
 
 ## Configure a conversation
