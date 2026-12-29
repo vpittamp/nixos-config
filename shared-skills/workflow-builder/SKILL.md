@@ -1,6 +1,6 @@
 ---
 name: workflow-builder
-description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, AI Author, Ask the trace, action catalog, credential stores, API credentials, MCP Studio, ToolHive, personal and workspace accounts, explicit MCP connection IDs, Chat tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
+description: "Author, save, run, inspect, or debug Workflow Builder dynamic-script workflows and durable agent sessions. Use for Workflow MCP workspace auth, host and preview runs, live traces, sealed evidence, script primitives, saved agents, runtime-registry routing and host modes (harness + agent-substrate, per-session-pod), event-log context strategy, runtime admission (conformanceVerified, 409 override), structured output, AI Author, Ask the trace, action catalog, credential stores, API credentials, MCP Studio, native MCP connections, Chat Projects, personal and workspace accounts, explicit MCP connection IDs, Chat tool selection, goals, artifacts, lifecycle stop/purge, and failed executions. Use agent-substrate for gVisor Substrate actor hands/tags/GC, runtime-conformance to verify a runtime, agent-session-recovery for run recovery, preview-environments for previews, and software-factory for the Delivery Board issue-to-merged-PR lane."
 ---
 
 # Workflow Builder
@@ -59,8 +59,7 @@ runtime, action slug, or user/project ID.
 For setup, account selection or missing tools, read
 [Choose and verify a connection](references/mcp-connections.md).
 Call `get_workflow_context`, then `chat_catalog` with `{"view":"mcp"}`.
-The workspace maps to the owning project. Choose an explicit ID for the
-execution user. Personal accounts stay private even on shared agents.
+Choose a connection ID for the execution user. Personal accounts stay private.
 Use `allowedTools` on create and `tools` in Chat. An empty list grants nothing.
 
 For repository secrets, generated actions or a rotation, read
@@ -203,10 +202,11 @@ waiting sessions while clearing stale `needs-approval` on ended sessions (`#6863
 
 ## Context Strategy
 
-- `capabilities.contextStrategy` (`docs/context-strategy.md`) defaults to
-  `event_log` for the dapr-agent-py family (env mirror
-  `DAPR_AGENT_PY_DEFAULT_CONTEXT_STRATEGY`); CLI runtimes keep vendor
-  autocompaction.
+For Chat Project notes, sharing or missing `wfb_memory` tools, use
+[Project and workspace memory](references/project-memory.md).
+
+- `event_log` is the default context strategy for Dapr Agents and Mastra.
+  For durable executors, check the compaction strategy in `docs/context-strategy.md`.
 - Compaction is a read-time PROJECTION: the checkpoint lives under Dapr state
   key `{prefix}_compaction:{instance}`, `entry.messages` is never mutated, and
   deleting the checkpoint restores the verbatim transcript. Projection byte
@@ -492,6 +492,6 @@ reflects the result.
 
 ## Canonical Sources
 
-- Docs: `docs/{dynamic-script-authoring-guide,dynamic-script-workflows,workflow-mcp-server,durable-session-runtime-contract,workflow-lifecycle-termination,goal-loop,mcp-agent-workflows,workflow-artifacts,execution-evidence,session-resource-metrics-and-kueue-admission,harness-host,context-strategy,provider-retry-capacity,preview-environments,credential-boundary}.md`
+- Docs: `docs/{project-memory,workspace-memory,dynamic-script-authoring-guide,dynamic-script-workflows,workflow-mcp-server,durable-session-runtime-contract,workflow-lifecycle-termination,goal-loop,mcp-agent-workflows,workflow-artifacts,execution-evidence,session-resource-metrics-and-kueue-admission,harness-host,context-strategy,provider-retry-capacity,preview-environments,credential-boundary}.md`
 - Registry & conformance: `services/shared/runtime-registry.json`, `services/shared/runtime_conformance/`, `services/shared/executor_host/`, `scripts/runtime-conformance/`, `scripts/probes/orchestrator-roll-proof.sh`
 - Services & server: `services/{workflow-orchestrator,workflow-mcp-server,dapr-mastra,claude-executor-py,codex-executor-py,google-executor-py}/`, `src/lib/server/{application,lifecycle,agents,goals}/`, `src/lib/server/mcp-connections.ts`

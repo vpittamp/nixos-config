@@ -1,4 +1,4 @@
 interface:
   display_name: "Workflow Builder"
-  short_description: "Configure agent tools and inspect durable workflows."
-  default_prompt: "Use $workflow-builder to author or debug a durable workflow, verify its execution, or configure MCP tools. Confirm the workspace and acting user, select an eligible account by connection ID, narrow the tool grant and check the published agent."
+  short_description: "Manage project memory, agent tools and durable workflows."
+  default_prompt: "Use $workflow-builder to inspect project memory, configure agent tools or debug a workflow. Confirm the workspace, caller and scope before changing anything."
