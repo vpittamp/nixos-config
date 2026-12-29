@@ -3,10 +3,14 @@
 Use this for an agent's external provider tools, Chat configuration, MCP Studio or a
 workflow whose published agent cannot use a selected tool.
 
+For project notes and workspace recall, use [the memory guide](project-memory.md).
+These tools come from Workflow MCP. Installing another account cannot give a
+Chat Project access to the workspace graph.
+
 ## Start with the caller
 
 1. Call `get_workflow_context`. Confirm the user, workspace, scopes and any
-   session attachment. The workspace slug resolves to the owning project.
+   session attachment. Here `projectId` identifies the workspace. Chat Projects have separate IDs.
    Never supply your own user, project or transport session as authority.
 2. Call `chat_catalog` with `{"view":"mcp"}`. A fresh `tools/list` should
    advertise this argument. Reconnect a long-lived client after deployment
@@ -87,7 +91,7 @@ access for the execution's user.
 ## Keep credentials separate
 
 - Workflow MCP uses a workspace API key or a platform-authorized session.
-  ToolHive hosts external servers or proxies. The BFF issues execution
+  Remote HTTPS tools run through the native BFF proxy. The BFF issues execution
   capabilities under the selected binding. Never paste credentials, headers
   or arbitrary endpoints into an agent. Only the browser preset accepts its
   exact catalog URL on these authoring surfaces.
@@ -99,8 +103,8 @@ access for the execution's user.
   repository credential, email account or skill cannot grant MCP access.
 - Check `docs/mcp-platform.md`, `docs/mcp-agent-workflows.md`,
   `docs/mcp-setup-assistant.md` and `docs/effective-agent-config.md` in
-  Workflow Builder. For catalog publication, see the stacks
-  `packages/components/addons/toolhive-dev/CONTRACT.md` and use `gitops`.
+  Workflow Builder. Check the reviewed catalog in
+  `src/lib/server/application/adapters/native-mcp-catalog.ts`.
 
 
 ## Configure a conversation

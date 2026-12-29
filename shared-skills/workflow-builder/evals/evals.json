@@ -96,6 +96,24 @@
       "prompt": "My workflow calls workspace/command and openshell/run. Should I put my Personal GitHub MCP ID into the app connection field or generate a new action?",
       "expected_output": "Confirm the authenticated project, script spec and current action catalog. Explain that the dispatchers have retired and a credential change cannot restore them. Route supported workspace work through a published agent with a workspace, and previews through a DevelopmentRun. Validate the revised script. Keep the MCP connection ID on the agent.",
       "files": []
+    },
+    {
+      "id": 17,
+      "prompt": "We have two Workflow Builder Chat Projects in the same workspace. Can the second team use one decision from the first without seeing its other notes? I cannot find wfb_memory on the lead.",
+      "expected_output": "Explain the project boundary. In the destination use Settings → Memory to review a single source revision from the same owner and workspace. Read the returned @shared/ path, treat it as reference material, and check that a source edit or revocation removes access. Avoid broader project access, workspace publication or a new MCP account.",
+      "files": []
+    },
+    {
+      "id": 18,
+      "prompt": "I asked a worker to correct a project preference. It got a 409 while another worker forgot the note. Should it retry? How can I check the result?",
+      "expected_output": "Read the current state through read_knowledge. Reconcile an edit against the revision read. Never recreate a forgotten note on a delayed retry. Require a fresh operator request and the deletion revision for intentional recreation. Check direct lookup and behavior in a new thread. Existing transcripts may retain quotations.",
+      "files": []
+    },
+    {
+      "id": 19,
+      "prompt": "Our new worker answer did not turn into a note. The Dapr workflow completed. Where should I look?",
+      "expected_output": "Check opt-in time, direct owner authorship, dispatch receipts, resolution and eligibility. Agent text is excluded. Inspect the review outcome, distinguish ready from skipped or stale, and require owner acceptance. Do not re-run the thread or copy text into workspace consolidation.",
+      "files": []
     }
   ]
 }
